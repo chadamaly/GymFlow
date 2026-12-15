@@ -1,0 +1,30 @@
+# =============================================================================
+# Kong plugins, enabled per route with the annotation konghq.com/plugins on an Ingress.
+# =============================================================================
+
+# Rate limiting: at most 300 requests per minute per client (basic abuse protection)
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: rate-limit
+  namespace: gymflow
+plugin: rate-limiting
+config:
+  minute: 300
+  policy: local
+---
+# JWT check: rejects requests without a valid Keycloak token (401).
+# To finish once the "gymflow" realm exists :
+#   - create a KongConsumer + a Secret of type jwt holding the realm's RSA public key
+#     (Keycloak > Realm settings > Keys > RS256 > Public key)
+#     with key = the issuer https://<router IP>/auth/realms/gymflow
+#   - then add "jwt-keycloak" to the konghq.com/plugins annotation of the protected routes
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: jwt-keycloak
+  namespace: gymflow
+plugin: jwt
+config:
+  key_claim_name: iss                  # match the token to its issuer (Keycloak realm)
+  claims_to_verify: ["exp"]            # reject expired tokens

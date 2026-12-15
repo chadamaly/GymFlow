@@ -35,3 +35,9 @@
   hosts: lb
   roles: [haproxy, keepalived]
   tags: [lb]
+
+- name: Platform inside K3s (Kong, Kafka, Keycloak, secrets)
+  hosts: devops
+  become: false
+  roles: [k8s_platform]
+  tags: [platform]
