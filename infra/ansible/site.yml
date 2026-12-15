@@ -14,3 +14,19 @@
   hosts: db
   roles: [postgres]
   tags: [postgres]
+
+  
+- name: Admin tools on vm-devops (docker, kubectl, helm)
+  hosts: devops
+  roles: [docker, devops_tools]
+  tags: [devops]
+
+- name: K3s server (control plane)
+  hosts: k3s_master
+  roles: [k3s_server]
+  tags: [k3s]
+
+- name: K3s agents (workers)
+  hosts: k3s_workers
+  roles: [k3s_agent]
+  tags: [k3s]

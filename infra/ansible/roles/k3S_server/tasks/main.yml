@@ -1,0 +1,46 @@
+# Role "k3s_server": installs the K3s control plane on vm-k3s-master.
+---
+- name: "Install K3s server (Traefik disabled, replaced by Kong)"
+  ansible.builtin.shell: >
+    curl -sfL https://get.k3s.io |
+    INSTALL_K3S_VERSION="{{ k3s_version }}"
+    INSTALL_K3S_EXEC="server --disable traefik
+    --node-ip {{ ansible_host }}
+    --tls-san {{ ansible_host }}
+    --write-kubeconfig-mode 644"
+    sh -
+  args:
+    creates: /usr/local/bin/k3s        # skipped if K3s is already installed
+
+- name: Wait for the cluster join token
+  ansible.builtin.wait_for:
+    path: /var/lib/rancher/k3s/server/node-token
+
+- name: Read the join token
+  ansible.builtin.slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  register: k3s_token_raw
+
+- name: Keep the token as a fact (read by the k3s_agent role on the workers)
+  ansible.builtin.set_fact:
+    k3s_token: "{{ k3s_token_raw.content | b64decode | trim }}"
+
+- name: Copy the kubeconfig to vm-devops (access to the cluster API)
+  ansible.builtin.fetch:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "/home/{{ hostvars['vm-devops'].ansible_user }}/.kube/config"
+    flat: true
+
+- name: Point the kubeconfig to the master IP instead of 127.0.0.1
+  ansible.builtin.replace:
+    path: "/home/{{ hostvars['vm-devops'].ansible_user }}/.kube/config"
+    regexp: "https://127.0.0.1:6443"
+    replace: "https://{{ ansible_host }}:6443"
+  delegate_to: vm-devops
+
+- name: Restrict kubeconfig permissions (it contains admin credentials)
+  ansible.builtin.file:
+    path: "/home/{{ hostvars['vm-devops'].ansible_user }}/.kube/config"
+    owner: "{{ hostvars['vm-devops'].ansible_user }}"
+    mode: "0600"
+  delegate_to: vm-devops
