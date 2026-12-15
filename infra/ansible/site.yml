@@ -41,3 +41,8 @@
   become: false
   roles: [k8s_platform]
   tags: [platform]
+  
+- name: GitHub Actions self-hosted runner
+  hosts: devops
+  roles: [gh_runner]
+  tags: [runner]

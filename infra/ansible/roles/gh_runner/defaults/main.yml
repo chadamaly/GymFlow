@@ -1,0 +1,3 @@
+# Default values of the gh_runner role (can be overridden in group_vars)
+---
+runner_dir: "/home/{{ ansible_user }}/actions-runner"
