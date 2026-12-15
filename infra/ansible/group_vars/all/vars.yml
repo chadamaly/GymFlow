@@ -1,0 +1,58 @@
+# =============================================================================
+# Variables shared by every playbook and role (non-secret values only).
+# Secrets live in vault.yml (encrypted) and are referenced here as vault_*.
+# =============================================================================
+
+# ---------- Network ----------
+# Private network "LAN GymFlow" (isolated vSwitch)
+# network by vm-router, which does NAT.
+private_network: "10.10.0.0/24"
+gateway: "10.10.0.1"                   # vm-router, private side
+dns_servers: ["172.31.251.249"]        # school DNS, reached through the router
+pod_network: "10.42.0.0/16"            # K3s pod network (default value)
+vip_address: "10.10.0.10"              # Keepalived virtual IP shared by the two HAProxy
+# vm-router address on the school network = address of the website from outside.
+public_host: "172.31.252.177"
+public_url: "https://{{ public_host }}"
+db_host: "{{ hostvars['vm-db'].ansible_host }}"
+k3s_master_ip: "{{ hostvars['vm-k3s-master'].ansible_host }}"
+
+# ---------- Microservices ----------
+services:
+  - utilisateur
+  - reservation
+  - qrcode
+  - souscription
+  - notification
+
+# Databases to create on vm-db: one per service + one for Keycloak
+databases: "{{ services + ['keycloak'] }}"
+
+# ---------- Security ----------
+# Disable SSH password login on vm-devops too if it's true.
+harden_ssh_on_devops: false
+
+# ---------- PostgreSQL ----------
+# Empty = use the version shipped with the OS (detected automatically)
+postgres_version: ""
+
+# ---------- K3s / Kong ----------
+k3s_version: ""                        # empty = latest stable release
+kong_nodeport: 30080                   # HAProxy sends traffic to <worker>:30080
+k8s_namespace: gymflow
+keycloak_image: "quay.io/keycloak/keycloak:26.4"
+kafka_image: "apache/kafka:4.1.0"
+
+# ---------- GitHub ----------
+github_repo_url: "https://github.com/chadamaly/GymFlow"   
+ghcr_owner: "chadamaly"                                   
+runner_version: "latest"               
+runner_labels: "gymflow-deploy"        # label used by the deploy job in cd.yml
+
+# ---------- Secrets (encrypted in vault.yml) ----------
+db_passwords: "{{ vault_db_passwords }}"
+keycloak_admin_password: "{{ vault_keycloak_admin_password }}"
+keepalived_auth_pass: "{{ vault_keepalived_pass }}"
+ghcr_user: "{{ vault_ghcr_user }}"
+ghcr_token: "{{ vault_ghcr_token }}"
+runner_token: "{{ vault_runner_token }}"
