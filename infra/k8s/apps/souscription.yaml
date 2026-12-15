@@ -14,8 +14,6 @@ spec:
     metadata:
       labels: { app: souscription }
     spec:
-      imagePullSecrets:
-        - name: ghcr                         # credentials to pull from GHCR
       containers:
         - name: app
           image: ghcr.io/__OWNER__/gymflow-souscription:__TAG__

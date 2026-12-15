@@ -56,15 +56,6 @@
       --dry-run=client -o yaml | kubectl apply -f -
   no_log: true
 
-- name: Secret used by K3s to pull the images from GHCR
-  ansible.builtin.shell: |
-    kubectl -n {{ k8s_namespace }} create secret docker-registry ghcr \
-      --docker-server=ghcr.io \
-      --docker-username='{{ ghcr_user }}' \
-      --docker-password='{{ ghcr_token }}' \
-      --dry-run=client -o yaml | kubectl apply -f -
-  no_log: true
-
 # ---------- Kafka, Keycloak, Kong plugins ----------
 - name: Deploy Kafka, Keycloak and the Kong plugins
   ansible.builtin.command: kubectl apply -f {{ k8s_dir }}/platform/{{ item }}

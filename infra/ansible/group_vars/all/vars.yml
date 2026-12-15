@@ -53,6 +53,4 @@ runner_labels: "gymflow-deploy"        # label used by the deploy job in cd.yml
 db_passwords: "{{ vault_db_passwords }}"
 keycloak_admin_password: "{{ vault_keycloak_admin_password }}"
 keepalived_auth_pass: "{{ vault_keepalived_pass }}"
-ghcr_user: "{{ vault_ghcr_user }}"
-ghcr_token: "{{ vault_ghcr_token }}"
 runner_token: "{{ vault_runner_token }}"

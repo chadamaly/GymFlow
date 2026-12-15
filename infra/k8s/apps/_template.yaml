@@ -20,8 +20,6 @@ spec:
     metadata:
       labels: { app: SERVICE }
     spec:
-      imagePullSecrets:
-        - name: ghcr                         # credentials to pull from GHCR
       containers:
         - name: app
           image: ghcr.io/__OWNER__/gymflow-SERVICE:__TAG__

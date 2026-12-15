@@ -27,11 +27,6 @@ vault_keycloak_admin_password: "changeme-admin"
 # Shared secret between the two Keepalived instances (8 characters max)
 vault_keepalived_pass: "gymflow1"
 
-# GitHub account + "classic" token with the read:packages scope,
-# so that K3s can pull the images from GHCR
-vault_ghcr_user: "my-github-login"
-vault_ghcr_token: "ghp_xxx"
-
 # GitHub Actions runner registration token:
 # repository Settings > Actions > Runners > New self-hosted runner.
 # It expires after 1 hour: generate it right before running the gh_runner role.
