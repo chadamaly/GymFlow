@@ -1,0 +1,11 @@
+# =============================================================================
+# Main playbook: configures every VM and deploys the platform.
+#   Everything:       ansible-playbook site.yml
+#   One part only:    ansible-playbook site.yml --tags common
+# Prerequisite: the VMs exist and answer over SSH (see provision.yml).
+# =============================================================================
+---
+- name: Common baseline (hostname, packages, SSH hardening)
+  hosts: all
+  roles: [common]
+  tags: [common]

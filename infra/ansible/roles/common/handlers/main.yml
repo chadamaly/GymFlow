@@ -1,0 +1,6 @@
+# Handlers run once at the end of the play, only if a task notified them.
+---
+- name: restart ssh
+  ansible.builtin.service:
+    name: ssh
+    state: restarted
