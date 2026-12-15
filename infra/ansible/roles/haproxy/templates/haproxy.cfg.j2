@@ -1,0 +1,47 @@
+# Managed by Ansible - do not edit by hand
+# Traffic path: client -> vm-router (NAT) -> VIP -> HAProxy -> Kong on the workers -> pods
+
+global
+    log /dev/log local0
+    maxconn 4096
+    user haproxy
+    group haproxy
+    daemon
+
+defaults
+    mode http
+    log global
+    option httplog
+    option forwardfor               # pass the client IP in X-Forwarded-For
+    timeout connect 5s
+    timeout client  60s
+    timeout server  60s
+    timeout tunnel  1h              # long-lived WebSocket connections (coach notifications)
+
+# Plain HTTP: redirect everything to HTTPS
+frontend http_in
+    bind *:80
+    http-request redirect scheme https code 301
+
+# HTTPS: TLS ends here, then plain HTTP to Kong inside the private network
+frontend https_in
+    bind *:443 ssl crt /etc/haproxy/certs/gymflow.pem
+    http-request set-header X-Forwarded-Proto https
+    http-request set-header X-Forwarded-Port 443
+    default_backend kong
+
+# Kong runs on every worker on port {{ kong_nodeport }}; HAProxy spreads requests between them
+backend kong
+    balance roundrobin
+    option httpchk GET /
+    http-check expect rstatus ^[2-4]   # Kong answers 404 when no route matches: it is alive
+{% for host in groups['k3s_workers'] %}
+    server {{ host }} {{ hostvars[host].ansible_host }}:{{ kong_nodeport }} check
+{% endfor %}
+
+# Statistics page: http://<lb IP>:8404/stats (backend health, useful for the fail-over demo)
+listen stats
+    bind *:8404
+    stats enable
+    stats uri /stats
+    stats refresh 5s

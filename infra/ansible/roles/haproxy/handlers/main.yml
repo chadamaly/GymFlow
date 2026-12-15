@@ -1,0 +1,6 @@
+# Reload (not restart) keeps the open connections alive.
+---
+- name: reload haproxy
+  ansible.builtin.service:
+    name: haproxy
+    state: reloaded

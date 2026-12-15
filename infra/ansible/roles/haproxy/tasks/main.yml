@@ -1,0 +1,46 @@
+# Role "haproxy": HTTPS entry point on vm-lb1 and vm-lb2, forwards to Kong on the workers.
+---
+- name: Install HAProxy
+  ansible.builtin.apt:
+    name: haproxy
+    state: present
+
+- name: Generate ONE self-signed certificate on vm-devops (same one for lb1 and lb2)
+  ansible.builtin.shell: |
+    mkdir -p /tmp/gymflow-cert && cd /tmp/gymflow-cert
+    openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+      -subj "/CN=gymflow" \
+      -addext "subjectAltName=IP:{{ vip_address }},IP:{{ public_host }}" \
+      -keyout key.pem -out crt.pem
+    cat crt.pem key.pem > gymflow.pem
+  args:
+    creates: /tmp/gymflow-cert/gymflow.pem
+  delegate_to: vm-devops
+  run_once: true
+  become: false
+
+- name: Create the certificate folder
+  ansible.builtin.file:
+    path: /etc/haproxy/certs
+    state: directory
+    mode: "0700"
+
+- name: Copy the certificate (certificate + private key in one file, as HAProxy expects)
+  ansible.builtin.copy:
+    src: /tmp/gymflow-cert/gymflow.pem
+    dest: /etc/haproxy/certs/gymflow.pem
+    mode: "0600"
+  notify: reload haproxy
+
+- name: Write the HAProxy configuration
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    validate: haproxy -c -f %s         # refuse an invalid configuration
+  notify: reload haproxy
+
+- name: Start HAProxy and enable it at boot
+  ansible.builtin.service:
+    name: haproxy
+    state: started
+    enabled: true

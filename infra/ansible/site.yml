@@ -30,3 +30,8 @@
   hosts: k3s_workers
   roles: [k3s_agent]
   tags: [k3s]
+
+- name: Load balancers (HAProxy + Keepalived)
+  hosts: lb
+  roles: [haproxy, keepalived]
+  tags: [lb]
