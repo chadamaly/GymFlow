@@ -54,6 +54,7 @@
       community.vmware.vmware_guest_tools_wait:
         <<: *vc
         name: "{{ item.name }}"
+        folder: "{{ vcenter_folder }}"
         timeout: 600
       loop: "{{ vms }}"
       loop_control: { label: "{{ item.name }}" }
@@ -63,6 +64,7 @@
         <<: *vc
         vm_id: "{{ item.name }}"
         vm_id_type: vm_name
+        folder: "{{ vcenter_folder }}"
         vm_username: gymflow
         vm_password: "{{ template_password }}"
         vm_shell: /bin/bash
