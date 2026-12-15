@@ -1,0 +1,85 @@
+# =============================================================================
+# VM provisioning on vCenter from the gymflow-template template.
+#   ansible-playbook provision.yml
+#
+# For every VM listed in group_vars/all/vmware.yml:
+#   1. clone the template (name, CPU, RAM, "LAN GymFlow" network) and power it on
+#   2. wait for VMware Tools to answer inside the VM
+#   3. run templates/bootstrap.sh.j2 INSIDE the VM through VMware Tools
+#      (no network needed): SSH host keys, hostname, static IP, Ansible SSH key
+#   4. check that the VM answers over SSH
+# Safe to re-run: a VM that already exists is not cloned again.
+# =============================================================================
+---
+- name: Provision the GymFlow VMs on vCenter
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    # vCenter connection settings, reused by every task below (YAML anchor)
+    vc: &vc
+      hostname: "{{ vcenter_hostname }}"
+      username: "{{ vcenter_user }}"
+      password: "{{ vcenter_password }}"
+      validate_certs: false            # the school vCenter uses a self-signed certificate
+      datacenter: "{{ vcenter_datacenter }}"
+    # Public key of vm-devops, installed on every VM so Ansible needs no password
+    ansible_pubkey: "{{ lookup('file', lookup('env', 'HOME') + '/.ssh/id_ed25519.pub') }}"
+
+  tasks:
+    - name: Clone the template and power on the VM
+      community.vmware.vmware_guest:
+        <<: *vc
+        name: "{{ item.name }}"
+        template: "{{ vcenter_template }}"
+        folder: "{{ vcenter_folder }}"
+        esxi_hostname: "{{ vcenter_esxi_host }}"
+        datastore: "{{ vcenter_datastore }}"
+        convert: thin                  # thin provisioning: only used space is allocated
+        hardware:
+          num_cpus: "{{ item.cpu }}"
+          memory_mb: "{{ item.mem_mb }}"
+        networks:
+          - name: "{{ vcenter_network }}"
+            device_type: vmxnet3
+            start_connected: true
+        state: poweredon
+        wait_for_ip_address: false     # no DHCP on LAN GymFlow
+      loop: "{{ vms }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Wait for VMware Tools inside the VM
+      community.vmware.vmware_guest_tools_wait:
+        <<: *vc
+        name: "{{ item.name }}"
+        timeout: 600
+      loop: "{{ vms }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Configure the VM from the inside (through VMware Tools)
+      community.vmware.vmware_vm_shell:
+        <<: *vc
+        vm_id: "{{ item.name }}"
+        vm_id_type: vm_name
+        vm_username: gymflow
+        vm_password: "{{ template_password }}"
+        vm_shell: /bin/bash
+        # The script is base64-encoded to avoid any quoting problem.
+        # Its output is written to /tmp/bootstrap.log inside the VM (useful to debug).
+        vm_shell_args: >-
+          -c "echo {{ lookup('template', 'templates/bootstrap.sh.j2') | b64encode }}
+          | base64 -d | /usr/bin/sudo /bin/bash > /tmp/bootstrap.log 2>&1"
+        wait_for_process: true
+        timeout: 300
+      loop: "{{ vms }}"
+      loop_control: { label: "{{ item.name }} -> {{ item.ip }}" }
+
+    - name: Check that every VM answers over SSH
+      ansible.builtin.wait_for:
+        host: "{{ item.ip }}"
+        port: 22
+        timeout: 120
+      loop: "{{ vms }}"
+      loop_control: { label: "{{ item.name }} ({{ item.ip }})" }
