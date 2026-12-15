@@ -1,0 +1,24 @@
+# =============================================================================
+# Autoscaling of the QR-code access service (load-test demo).
+# K3s adds copies when average CPU goes over 60% of the requested CPU.
+# metrics-server ships with K3s. Watch it live: kubectl -n gymflow get hpa -w
+# =============================================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: qrcode
+  namespace: gymflow
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: qrcode
+  minReplicas: 3                       # 3 copies at all times (architecture diagram)
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60

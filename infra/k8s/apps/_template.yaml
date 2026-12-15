@@ -1,0 +1,82 @@
+# =============================================================================
+# Deployment template for a GymFlow microservice.
+# Copy it to <service>.yaml and replace SERVICE with the service name (e.g. reservation).
+# __OWNER__ and __TAG__ are replaced automatically by the cd.yml workflow.
+# Public route: https://<router IP>/api/SERVICE/...  (Kong strips the /api/SERVICE prefix)
+# =============================================================================
+
+# Deployment: which image to run, how many copies, how to check it is healthy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: SERVICE
+  namespace: gymflow
+  labels: { app: SERVICE }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: SERVICE }
+  template:
+    metadata:
+      labels: { app: SERVICE }
+    spec:
+      imagePullSecrets:
+        - name: ghcr                         # credentials to pull from GHCR
+      containers:
+        - name: app
+          image: ghcr.io/__OWNER__/gymflow-SERVICE:__TAG__
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: gymflow-common }   # Kafka, Keycloak, ...
+            - secretRef: { name: SERVICE-db }          # SPRING_DATASOURCE_URL/USERNAME/PASSWORD
+          # Service-specific variables go here
+          # env:
+          #   - { name: MY_VARIABLE, value: "..." }
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }     # reserved for scheduling (and HPA)
+            limits:   { memory: 768Mi }
+          # Spring Boot health endpoints (enabled automatically on Kubernetes)
+          startupProbe:                    # give the JVM up to 3 minutes to start
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:                   # restart the container if it hangs
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 15
+          readinessProbe:                  # send traffic only when ready
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 10
+---
+# Service: stable internal address "SERVICE:8080", load-balanced across the pods
+apiVersion: v1
+kind: Service
+metadata:
+  name: SERVICE
+  namespace: gymflow
+spec:
+  selector: { app: SERVICE }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Ingress: public route handled by Kong
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: SERVICE
+  namespace: gymflow
+  annotations:
+    konghq.com/strip-path: "true"           # the service receives /... instead of /api/SERVICE/...
+    konghq.com/plugins: rate-limit          # add ",jwt-keycloak" once the JWT plugin is ready
+spec:
+  ingressClassName: kong
+  rules:
+    - http:
+        paths:
+          - path: /api/SERVICE
+            pathType: Prefix
+            backend:
+              service:
+                name: SERVICE
+                port: { number: 8080 }
