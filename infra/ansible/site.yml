@@ -9,3 +9,8 @@
   hosts: all
   roles: [common]
   tags: [common]
+
+- name: PostgreSQL database server
+  hosts: db
+  roles: [postgres]
+  tags: [postgres]

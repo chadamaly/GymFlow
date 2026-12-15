@@ -1,0 +1,6 @@
+# Restart PostgreSQL once at the end of the play if its config changed.
+---
+- name: restart postgresql
+  ansible.builtin.service:
+    name: postgresql
+    state: restarted

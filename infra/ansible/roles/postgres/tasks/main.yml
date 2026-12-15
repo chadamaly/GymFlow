@@ -1,0 +1,56 @@
+# Role "postgres": PostgreSQL on vm-db, one database + one user per microservice.
+---
+- name: Install PostgreSQL (version shipped with Ubuntu)
+  ansible.builtin.apt:
+    # python3-psycopg2 is needed by the community.postgresql modules below
+    name: [postgresql, postgresql-contrib, python3-psycopg2]
+    state: present
+
+- name: Find the installed version (folder /etc/postgresql/<version>)
+  ansible.builtin.find:
+    paths: /etc/postgresql
+    file_type: directory
+    recurse: false
+  register: pg_dirs
+  when: postgres_version == ""
+
+- name: Remember the version to use in the config paths
+  ansible.builtin.set_fact:
+    pg_version: "{{ postgres_version if postgres_version != '' else (pg_dirs.files | map(attribute='path') | map('basename') | max) }}"
+
+- name: Listen on the private network (default is localhost only)
+  ansible.builtin.lineinfile:
+    path: "/etc/postgresql/{{ pg_version }}/main/postgresql.conf"
+    regexp: "^#?listen_addresses"
+    line: "listen_addresses = 'localhost,{{ ansible_host }}'"
+  notify: restart postgresql
+
+- name: Allow the VMs and the K3s pods to connect (pg_hba.conf)
+  ansible.builtin.blockinfile:
+    path: "/etc/postgresql/{{ pg_version }}/main/pg_hba.conf"
+    marker: "# {mark} GYMFLOW"
+    block: |
+      host  all  all  {{ private_network }}  scram-sha-256
+      host  all  all  {{ pod_network }}      scram-sha-256
+  notify: restart postgresql
+
+- name: Start PostgreSQL and enable it at boot
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Create one user per service
+  community.postgresql.postgresql_user:
+    name: "{{ item }}"
+    password: "{{ db_passwords[item] }}"
+  loop: "{{ databases }}"
+  become_user: postgres
+  no_log: true # do not print passwords in the output
+
+- name: Create one database per service (owned by that service's user)
+  community.postgresql.postgresql_db:
+    name: "{{ item }}_db"
+    owner: "{{ item }}"
+  loop: "{{ databases }}"
+  become_user: postgres
