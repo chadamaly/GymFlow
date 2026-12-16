@@ -1,0 +1,24 @@
+# =============================================================================
+# vCenter settings, used only by provision.yml (VM creation).
+# =============================================================================
+vcenter_hostname: vcenter.inside.esipe-creteil.info
+vcenter_datacenter: ESIPE-Creteil
+vcenter_esxi_host: esx4.inside.esipe-creteil.info   # "LAN GymFlow" only exists on esx4
+vcenter_datastore: "DS5 - Ing3"
+vcenter_folder: "/ESIPE-Creteil/vm/Etudiants/Ing3/2026-2027/TP PAAS/GymFlow"
+vcenter_template: gymflow-template
+vcenter_network: "LAN GymFlow"
+
+vcenter_user: "{{ vault_vcenter_user }}"
+vcenter_password: "{{ vault_vcenter_password }}"
+template_password: "{{ vault_template_password }}"   # password of user gymflow in the template
+
+# ---------- VMs to create ----------
+# vm-router and vm-devops were created by hand and are not listed here.
+vms:
+  - { name: vm-lb1,         ip: 10.10.0.11, cpu: 1, mem_mb: 1024 }
+  - { name: vm-lb2,         ip: 10.10.0.12, cpu: 1, mem_mb: 1024 }
+  - { name: vm-k3s-master,  ip: 10.10.0.21, cpu: 2, mem_mb: 4096 }
+  - { name: vm-k3s-worker1, ip: 10.10.0.22, cpu: 4, mem_mb: 8192 }
+  - { name: vm-k3s-worker2, ip: 10.10.0.23, cpu: 4, mem_mb: 8192 }
+  - { name: vm-db,          ip: 10.10.0.31, cpu: 2, mem_mb: 4096 }

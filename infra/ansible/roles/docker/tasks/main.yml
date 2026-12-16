@@ -1,0 +1,19 @@
+# Role "docker": Docker on vm-devops, to build and test images by hand.
+# CI images are built on GitHub-hosted runners, not here.
+---
+- name: Install Docker and the compose plugin
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+
+- name: Let the admin user run docker without sudo
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: true
+
+- name: Start Docker and enable it at boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true

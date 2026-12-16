@@ -1,0 +1,22 @@
+# =============================================================================
+# Kong API gateway settings (Helm chart kong/ingress), installed by Ansible:
+#   helm upgrade --install kong kong/ingress -n kong --create-namespace -f kong-values.yaml
+# DB-less mode: Kong reads its routes from the Ingress objects of the cluster.
+# Exposed as NodePort 30080 on every node: HAProxy sends traffic to <worker>:30080.
+# =============================================================================
+controller:
+  ingressController:
+    ingressClass: kong                 # Ingress objects with ingressClassName: kong
+
+gateway:
+  proxy:
+    type: NodePort
+    http:
+      enabled: true
+      nodePort: 30080
+    tls:
+      enabled: false                   # TLS is already handled by HAProxy
+  env:
+    # Trust the X-Forwarded-* headers set by HAProxy (so services know the request was HTTPS)
+    trusted_ips: "0.0.0.0/0,::/0"
+    real_ip_header: X-Forwarded-For

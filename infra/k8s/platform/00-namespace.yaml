@@ -1,0 +1,5 @@
+# Namespace = a separate space inside the cluster for all GymFlow objects
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gymflow

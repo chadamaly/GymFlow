@@ -1,0 +1,33 @@
+# =============================================================================
+# Template for the secrets file. 
+#   1. cp vault.yml.example vault.yml
+#   2. fill in the values
+#   3. echo 'a-vault-password' > ~/.vault_pass && chmod 600 ~/.vault_pass
+#   4. ansible-vault encrypt vault.yml       (edit later: ansible-vault edit vault.yml)
+# =============================================================================
+
+# vCenter account (used by provision.yml to clone the VMs)
+vault_vcenter_user: "I3-150@vsphere.local"
+vault_vcenter_password: "changeme"
+# Password of user gymflow inside gymflow-template
+vault_template_password: "changeme"
+
+# One PostgreSQL password per database
+vault_db_passwords:
+  utilisateur: "changeme-1"
+  reservation: "changeme-2"
+  qrcode: "changeme-3"
+  souscription: "changeme-4"
+  notification: "changeme-5"
+  keycloak: "changeme-6"
+
+# Keycloak admin console password (user: admin)
+vault_keycloak_admin_password: "changeme-admin"
+
+# Shared secret between the two Keepalived instances (8 characters max)
+vault_keepalived_pass: "gymflow1"
+
+# GitHub Actions runner registration token:
+# repository Settings > Actions > Runners > New self-hosted runner.
+# It expires after 1 hour: generate it right before running the gh_runner role.
+vault_runner_token: "AXXXX"

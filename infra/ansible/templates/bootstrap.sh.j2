@@ -1,0 +1,43 @@
+#!/bin/bash
+# First-boot configuration of a gymflow-template clone.
+# Run by provision.yml inside the VM through VMware Tools (no network needed).
+# Machine: {{ item.name }}  ->  {{ item.ip }}
+set -e
+
+# 1. SSH host keys unique to this machine (removed when the template was generalized)
+ssh-keygen -A
+
+# 2. Hostname (the clone still carries the template's name)
+hostnamectl set-hostname {{ item.name }}
+sed -i 's/gymflow-template/{{ item.name }}/g' /etc/hosts
+
+# 3. Ansible public key (vm-devops): passwordless SSH login for automation
+install -d -m 700 -o gymflow -g gymflow /home/gymflow/.ssh
+touch /home/gymflow/.ssh/authorized_keys
+grep -qF "{{ ansible_pubkey }}" /home/gymflow/.ssh/authorized_keys || echo "{{ ansible_pubkey }}" >> /home/gymflow/.ssh/authorized_keys
+chown gymflow:gymflow /home/gymflow/.ssh/authorized_keys
+chmod 600 /home/gymflow/.ssh/authorized_keys
+
+# 4. Static IP on LAN GymFlow, default route through vm-router
+#    cloud-init must no longer rewrite the network configuration
+echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+rm -f /etc/netplan/50-cloud-init.yaml
+cat > /etc/netplan/60-gymflow.yaml <<'EOF'
+network:
+  version: 2
+  ethernets:
+    ens160:
+      dhcp4: false
+      addresses: [{{ item.ip }}/24]
+      routes:
+        - to: default
+          via: {{ gateway }}
+      nameservers:
+        addresses: [{{ dns_servers | join(', ') }}]
+EOF
+chmod 600 /etc/netplan/60-gymflow.yaml
+netplan apply
+
+# 5. Restart SSH with the new host keys
+systemctl restart ssh.socket ssh 2>/dev/null || systemctl restart ssh
+echo "bootstrap OK"

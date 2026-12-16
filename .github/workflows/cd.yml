@@ -1,0 +1,84 @@
+# =============================================================================
+# CD: on every push to main
+#   1. build the images on GitHub-hosted runners, push them to GHCR
+#      (ghcr.io/<owner>/gymflow-<service>:<commit sha>)
+#   2. deploy them on K3s with the self-hosted runner on vm-devops
+#      (the only machine that can reach the K3s API inside the school network)
+# =============================================================================
+name: CD
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read        # read the code
+  packages: write       # push the images to GHCR 
+
+concurrency:            # never run two deployments at the same time
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Image ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [utilisateur, reservation, qrcode, souscription, notification]
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Lowercase owner name (GHCR requires lowercase)
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR with the automatic token
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service }}
+          push: true
+          # two tags: the exact version (commit sha) and "latest"
+          tags: |
+            ghcr.io/${{ env.OWNER }}/gymflow-${{ matrix.service }}:${{ github.sha }}
+            ghcr.io/${{ env.OWNER }}/gymflow-${{ matrix.service }}:latest
+          # reuse layers from previous builds (faster)
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: Deploy to K3s
+    needs: build                              # only if every image was built
+    runs-on: [self-hosted, gymflow-deploy]    # our runner on vm-devops
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Apply the manifests with the new image version
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          for f in infra/k8s/apps/*.yaml; do
+            case "$f" in */_template.yaml) continue ;; esac
+            sed -e "s|__OWNER__|$OWNER|g" -e "s|__TAG__|$GITHUB_SHA|g" "$f" | kubectl apply -f -
+          done
+
+      - name: Wait until every service is ready
+        run: |
+          for s in utilisateur reservation qrcode souscription notification; do
+            kubectl -n gymflow rollout status deployment/$s --timeout=180s
+          done
+
+      - name: Show the pods (always, even after a failure)
+        if: always()
+        run: kubectl -n gymflow get pods -o wide

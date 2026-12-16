@@ -1,0 +1,74 @@
+# Deployment of the notification service (generated from _template.yaml)
+# Deployment: which image to run, how many copies, how to check it is healthy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  namespace: gymflow
+  labels: { app: notification }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: notification }
+  template:
+    metadata:
+      labels: { app: notification }
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/__OWNER__/gymflow-notification:__TAG__
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: gymflow-common }   # Kafka, Keycloak, ...
+            - secretRef: { name: notification-db }     # SPRING_DATASOURCE_URL/USERNAME/PASSWORD
+          # Service-specific variables go here
+          # env:
+          #   - { name: MY_VARIABLE, value: "..." }
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }     # reserved for scheduling (and HPA)
+            limits:   { memory: 768Mi }
+          # Spring Boot health endpoints (enabled automatically on Kubernetes)
+          startupProbe:                    # give the JVM up to 3 minutes to start
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:                   # restart the container if it hangs
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 15
+          readinessProbe:                  # send traffic only when ready
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 10
+---
+# Service: stable internal address "notification:8080", load-balanced across the pods
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification
+  namespace: gymflow
+spec:
+  selector: { app: notification }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Ingress: public route handled by Kong
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: notification
+  namespace: gymflow
+  annotations:
+    konghq.com/strip-path: "true"           # the service receives /... instead of /api/notification/...
+    konghq.com/plugins: rate-limit          # add ",jwt-keycloak" once the JWT plugin is ready
+spec:
+  ingressClassName: kong
+  rules:
+    - http:
+        paths:
+          - path: /api/notification
+            pathType: Prefix
+            backend:
+              service:
+                name: notification
+                port: { number: 8080 }

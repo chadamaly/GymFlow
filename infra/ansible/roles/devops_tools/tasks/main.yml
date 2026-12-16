@@ -1,0 +1,21 @@
+# Role "devops_tools": command-line tools to drive the K3s cluster from vm-devops.
+---
+- name: Install kubectl (latest stable release)
+  ansible.builtin.shell: |
+    curl -fsSL -o /usr/local/bin/kubectl \
+      "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+    chmod 755 /usr/local/bin/kubectl
+  args:
+    creates: /usr/local/bin/kubectl    # skipped if already installed
+
+- name: Install Helm (Kubernetes package manager, used to install Kong)
+  ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Create ~/.kube (the cluster kubeconfig is copied there by the k3s_server role)
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0700"

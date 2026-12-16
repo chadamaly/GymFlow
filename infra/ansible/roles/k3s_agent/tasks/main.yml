@@ -1,0 +1,12 @@
+# Role "k3s_agent": joins the workers to the cluster with the master's token.
+---
+- name: Install K3s agent and join the cluster
+  ansible.builtin.shell: >
+    curl -sfL https://get.k3s.io |
+    INSTALL_K3S_VERSION="{{ k3s_version }}"
+    K3S_URL="https://{{ k3s_master_ip }}:6443"
+    K3S_TOKEN="{{ hostvars['vm-k3s-master'].k3s_token }}"
+    INSTALL_K3S_EXEC="agent --node-ip {{ ansible_host }}"
+    sh -
+  args:
+    creates: /usr/local/bin/k3s        # skipped if K3s is already installed

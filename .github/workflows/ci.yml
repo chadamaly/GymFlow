@@ -1,0 +1,60 @@
+# =============================================================================
+# CI: on every Pull Request to main, build and test every microservice.
+# Runs on GitHub-hosted runners (not on our VMs).
+# =============================================================================
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:          # also lets you start it by hand from the Actions tab
+
+jobs:
+  test:
+    name: Tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false        # one failing service does not cancel the others
+      matrix:                 # the job runs once per service, in parallel
+        service: [utilisateur, reservation, qrcode, souscription, notification]
+
+    # Throwaway PostgreSQL for the tests (@SpringBootTest needs a database)
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s --health-retries 10
+
+    # Same mechanism as in K3s: configuration through environment variables
+    env:
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/test
+      SPRING_DATASOURCE_USERNAME: test
+      SPRING_DATASOURCE_PASSWORD: test
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Java 21 (with Maven cache)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
+
+      - name: Build and run the tests
+        working-directory: ${{ matrix.service }}
+        run: |
+          chmod +x mvnw       # the executable bit can be lost when committing from Windows
+          ./mvnw -B verify
+
+      - name: Check that the Docker image builds
+        run: docker build -t test-${{ matrix.service }} ${{ matrix.service }}

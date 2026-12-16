@@ -1,0 +1,70 @@
+# Role "k8s_platform": deploys the shared platform inside K3s from vm-devops
+# (Kong API gateway, Kafka, Keycloak) plus the configuration and secrets the services need.
+# Runs as the admin user with kubectl/helm and the kubeconfig copied by k3s_server.
+---
+- name: Path to the K8s manifests of the repository
+  ansible.builtin.set_fact:
+    k8s_dir: "{{ playbook_dir }}/../k8s"
+
+- name: Wait until the 3 nodes are Ready
+  ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=300s
+  changed_when: false
+
+# ---------- Kong (Ingress controller, DB-less mode) ----------
+- name: Add the Kong Helm repository
+  ansible.builtin.shell: helm repo add kong https://charts.konghq.com --force-update && helm repo update
+  changed_when: false
+
+- name: Install or upgrade Kong
+  ansible.builtin.command: >
+    helm upgrade --install kong kong/ingress
+    --namespace kong --create-namespace
+    -f {{ k8s_dir }}/platform/kong-values.yaml
+    --wait --timeout 10m
+
+# ---------- Namespace, shared configuration, secrets ----------
+- name: Create the gymflow namespace
+  ansible.builtin.command: kubectl apply -f {{ k8s_dir }}/platform/00-namespace.yaml
+
+# "create --dry-run | apply" = create the object, or update it if it already exists
+- name: ConfigMap shared by every service (non-secret settings)
+  ansible.builtin.shell: |
+    kubectl -n {{ k8s_namespace }} create configmap gymflow-common \
+      --from-literal=SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092 \
+      --from-literal=SPRING_DOCKER_COMPOSE_ENABLED=false \
+      --from-literal=KEYCLOAK_HOSTNAME={{ public_url }}/auth \
+      --from-literal=KEYCLOAK_INTERNAL_URL=http://keycloak:8080/auth \
+      --from-literal=SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/auth/realms/gymflow/protocol/openid-connect/certs \
+      --dry-run=client -o yaml | kubectl apply -f -
+
+- name: Database secret of each service (URL, user, password)
+  ansible.builtin.shell: |
+    kubectl -n {{ k8s_namespace }} create secret generic {{ item }}-db \
+      --from-literal=SPRING_DATASOURCE_URL=jdbc:postgresql://{{ db_host }}:5432/{{ item }}_db \
+      --from-literal=SPRING_DATASOURCE_USERNAME={{ item }} \
+      --from-literal=SPRING_DATASOURCE_PASSWORD='{{ db_passwords[item] }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  loop: "{{ services }}"
+  no_log: true
+
+- name: Keycloak secret (database + admin password)
+  ansible.builtin.shell: |
+    kubectl -n {{ k8s_namespace }} create secret generic keycloak \
+      --from-literal=db-url=jdbc:postgresql://{{ db_host }}:5432/keycloak_db \
+      --from-literal=db-password='{{ db_passwords.keycloak }}' \
+      --from-literal=admin-password='{{ keycloak_admin_password }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  no_log: true
+
+# ---------- Kafka, Keycloak, Kong plugins ----------
+- name: Deploy Kafka, Keycloak and the Kong plugins
+  ansible.builtin.command: kubectl apply -f {{ k8s_dir }}/platform/{{ item }}
+  loop: [kafka.yaml, keycloak.yaml, kong-plugins.yaml]
+
+- name: Wait for Kafka
+  ansible.builtin.command: kubectl -n {{ k8s_namespace }} rollout status statefulset/kafka --timeout=300s
+  changed_when: false
+
+- name: Wait for Keycloak (slow first start)
+  ansible.builtin.command: kubectl -n {{ k8s_namespace }} rollout status deployment/keycloak --timeout=600s
+  changed_when: false

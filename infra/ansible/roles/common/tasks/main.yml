@@ -1,0 +1,54 @@
+# Role "common": baseline applied to every VM before anything else.
+---
+- name: Refresh the apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600             # skip if refreshed less than an hour ago
+
+- name: Install base packages
+  ansible.builtin.apt:
+    # acl: lets Ansible run tasks as another user (e.g. become_user: postgres)
+    # open-vm-tools: lets vSphere see the VM's IP and shut it down cleanly
+    # chrony: keeps the clock in sync (TLS certificates and logs need the right time)
+    name: [curl, ca-certificates, vim, htop, acl, python3-pip, open-vm-tools, chrony]
+    state: present
+
+- name: Set the time zone to Europe/Paris
+  ansible.builtin.command: timedatectl set-timezone Europe/Paris
+  changed_when: false
+
+- name: Set the hostname from the inventory name
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Add every VM to /etc/hosts (VMs can reach each other by name)
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "\\s{{ item }}$"
+    line: "{{ hostvars[item].ansible_host }} {{ item }}"
+  loop: "{{ groups['all'] }}"
+
+- name: "SSH hardening: key-based login only, no root login"
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-gymflow.conf
+    content: |
+      # Managed by Ansible
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s  # refuse a config that would break sshd
+  notify: restart ssh
+  when: inventory_hostname != 'vm-devops' or (harden_ssh_on_devops | default(false) | bool)
+
+- name: Turn swap off (recommended for K3s)
+  ansible.builtin.command: swapoff -a
+  changed_when: false
+  when: inventory_hostname in groups['k3s']
+
+- name: Keep swap off after a reboot (comment it out in /etc/fstab)
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+  when: inventory_hostname in groups['k3s']

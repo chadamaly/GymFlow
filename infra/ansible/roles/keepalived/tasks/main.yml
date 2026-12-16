@@ -1,0 +1,20 @@
+# Role "keepalived": shares the virtual IP between vm-lb1 (MASTER) and vm-lb2 (BACKUP).
+# If HAProxy or vm-lb1 goes down, vm-lb2 takes the VIP within seconds.
+---
+- name: Install Keepalived
+  ansible.builtin.apt:
+    name: keepalived
+    state: present
+
+- name: Write the Keepalived configuration (VIP {{ vip_address }})
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0644"
+  notify: restart keepalived
+
+- name: Start Keepalived and enable it at boot
+  ansible.builtin.service:
+    name: keepalived
+    state: started
+    enabled: true

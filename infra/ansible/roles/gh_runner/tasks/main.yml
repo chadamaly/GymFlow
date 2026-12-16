@@ -1,0 +1,60 @@
+# Role "gh_runner": GitHub Actions self-hosted runner on vm-devops (label gymflow-deploy).
+# Used ONLY by the deploy job: it sits inside the network, so it can reach the
+# K3s API (port 6443), which GitHub's own runners cannot see.
+---
+- name: Find the latest runner version
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/actions/runner/releases/latest
+    return_content: true
+  register: runner_release
+  when: runner_version == "latest"
+
+- name: Remember the runner version to install
+  ansible.builtin.set_fact:
+    runner_version: "{{ runner_release.json.tag_name | regex_replace('^v', '') }}"
+  when: runner_version == "latest"
+
+- name: Create the runner folder
+  ansible.builtin.file:
+    path: "{{ runner_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+
+- name: Download and extract the runner
+  ansible.builtin.unarchive:
+    src: "https://github.com/actions/runner/releases/download/v{{ runner_version }}/actions-runner-linux-x64-{{ runner_version }}.tar.gz"
+    dest: "{{ runner_dir }}"
+    remote_src: true
+    owner: "{{ ansible_user }}"
+    creates: "{{ runner_dir }}/config.sh"
+
+- name: Install the runner's system dependencies
+  ansible.builtin.command: ./bin/installdependencies.sh
+  args:
+    chdir: "{{ runner_dir }}"
+  changed_when: false
+
+- name: Register the runner with the repository (one-time token from the vault)
+  ansible.builtin.command: >
+    ./config.sh --unattended --replace
+    --url {{ github_repo_url }}
+    --token {{ runner_token }}
+    --name vm-devops
+    --labels {{ runner_labels }}
+  args:
+    chdir: "{{ runner_dir }}"
+    creates: "{{ runner_dir }}/.runner"   # skipped if already registered
+  become_user: "{{ ansible_user }}"        # the runner must not run as root
+  no_log: true
+
+- name: Install the runner as a systemd service (starts at boot)
+  ansible.builtin.command: ./svc.sh install {{ ansible_user }}
+  args:
+    chdir: "{{ runner_dir }}"
+    creates: "{{ runner_dir }}/.service"
+
+- name: Start the runner
+  ansible.builtin.command: ./svc.sh start
+  args:
+    chdir: "{{ runner_dir }}"
+  changed_when: false
