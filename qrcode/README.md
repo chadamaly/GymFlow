@@ -50,7 +50,9 @@ signing key is needed. Expired tokens are purged every minute.
 3. `AUTORISE` / `OK` only if both say yes. Otherwise `REFUSE` with `SUBSCRIPTION_INACTIVE`,
    `NO_BOOKING` or, if a call failed or was too slow, `SERVICE_INDISPONIBLE` (**fail-closed**).
    A certain "no" is reported before a failure;
-4. **every** decision is written to `journal_acces`, including unknown tokens.
+4. a granted token is **consumed**: a QR code opens the door only once (atomic delete, so two
+   simultaneous scans cannot both enter);
+5. **every** decision is written to `journal_acces`, including unknown tokens.
 
 The answer is always **HTTP 200** with `{decision, motif}`: the check worked, a refusal is a
 normal business answer. 401/403 stay reserved for "caller not allowed" (gateway, future scanner
@@ -61,7 +63,7 @@ authentication) and 5xx for "qrcode itself failed", so the scanner never confuse
 | Service | Call (inside the cluster) | Status |
 |---|---|---|
 | souscription | `GET http://souscription:8080/interne/abonnements/actif?usagerId=&instant=` → `{"actif": bool}` | done |
-| reservation | `GET http://reservation:8080/reservations/en-cours?usagerId=&salleId=&instant=` → `{"reservee": bool}` | **contract to confirm with developer B** |
+| reservation | `GET http://reservation:8080/reservations/en-cours?usagerId=&salleId=&instant=` → `{"reservee": bool}` | **temporary** endpoint in `reservation/.../provisoire` (in-memory bookings, demo only), to be replaced by developer B with the same contract |
 
 `instant` is ISO-8601 in UTC (e.g. `2026-12-20T10:00:00Z`); `usagerId` is the Keycloak `sub`.
 
@@ -69,7 +71,7 @@ authentication) and 5xx for "qrcode itself failed", so the scanner never confuse
 
 | Property | Default | Role |
 |---|---|---|
-| `gymflow.reservation.mode` | `stub` | `stub` until the reservation service is delivered, then `http` (`GYMFLOW_RESERVATION_MODE=http`) |
+| `gymflow.reservation.mode` | `http` | `http` calls the reservation service; `stub` answers from the list below without any call (`GYMFLOW_RESERVATION_MODE=stub`) |
 | `gymflow.reservation.stub.usagers-avec-reservation` | empty | stub only: comma-separated `sub` of members who "have a booking" |
 | `gymflow.reservation.url` / `gymflow.souscription.url` | `http://<service>:8080` | internal addresses |
 | `gymflow.acces.delai-max` | `2s` | time budget of the two parallel calls |
@@ -89,7 +91,7 @@ Deployment: 3 to 6 replicas (`infra/k8s/apps/hpa-qrcode.yaml`).
 - `POST /acces/verifier` is not authenticated: any client can try tokens (128 random bits,
   60 s lifetime and the log make guessing useless, and Kong rate-limits). Scanner
   authentication (Keycloak client credentials or a Kong key) is planned.
-- A token can be used several times during its 60 s.
+- The reservation side is a temporary in-memory endpoint (bookings lost on restart).
 - souscription's `/interne/**` is reachable through Kong until the gateway blocks it.
 
 ## Run and test

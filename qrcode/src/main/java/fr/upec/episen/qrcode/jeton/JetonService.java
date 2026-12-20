@@ -53,6 +53,14 @@ public class JetonService {
     }
 
     /**
+     * Consumes a token after a granted access: a QR code opens the door only once.
+     * The DELETE is atomic: if two scans of the same token race, only one gets {@code true}.
+     */
+    public boolean consommer(QrJeton jeton) {
+        return repository.supprimerParId(jeton.getId()) == 1;
+    }
+
+    /**
      * Deletes expired tokens. Runs on every replica: the DELETE is idempotent,
      * so running it on several pods at the same time is harmless.
      */

@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  *   <li>souscription (active subscription?) and reservation (slot in progress?) are asked
  *       IN PARALLEL, within an overall time budget;</li>
  *   <li>access is granted only if both answer yes; a failed or late call refuses access
- *       (fail-closed);</li>
+ *       (fail-closed); a granted token is consumed (single use);</li>
  *   <li>every decision is written to journal_acces, including for an unknown token.</li>
  * </ol>
  * No database transaction is held during the remote calls (small connection pool).
@@ -89,6 +89,10 @@ public class ControleAccesService {
             motif = Motif.SERVICE_INDISPONIBLE;
         } else {
             motif = Motif.OK;
+        }
+        // single use: the token is consumed when the door opens (lost race -> already used)
+        if (motif == Motif.OK && !jetonService.consommer(qr.get())) {
+            motif = Motif.QR_EXPIRED;
         }
         Decision decision = motif == Motif.OK ? Decision.AUTORISE : Decision.REFUSE;
 

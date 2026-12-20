@@ -171,6 +171,26 @@ class ControleAccesTest {
     }
 
     @Test
+    void unJetonNOuvreQuUneFois() throws Exception {
+        abonnementActif(true);
+        reservationEnCours(true);
+
+        verifier(jeton).andExpect(jsonPath("$.decision").value("AUTORISE"));
+        verifier(jeton).andExpect(jsonPath("$.decision").value("REFUSE"))
+                .andExpect(jsonPath("$.motif").value("QR_EXPIRED"));
+    }
+
+    @Test
+    void unRefusNeConsommePasLeJeton() throws Exception {
+        abonnementActif(true);
+        reservationEnCours(false);
+        verifier(jeton).andExpect(jsonPath("$.motif").value("NO_BOOKING"));
+
+        reservationEnCours(true);   // the member books a slot, then scans the same QR again
+        verifier(jeton).andExpect(jsonPath("$.decision").value("AUTORISE"));
+    }
+
+    @Test
     void chaqueDecisionEstJournalisee() throws Exception {
         abonnementActif(true);
         reservationEnCours(true);

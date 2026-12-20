@@ -14,6 +14,12 @@ public interface QrJetonRepository extends JpaRepository<QrJeton, UUID> {
 
     Optional<QrJeton> findByEmpreinte(String empreinte);
 
+    /** Deletes one token; returns 0 if it was already deleted (e.g. used by a concurrent scan). */
+    @Modifying
+    @Transactional
+    @Query("delete from QrJeton j where j.id = :id")
+    int supprimerParId(@Param("id") UUID id);
+
     /** Deletes the tokens expired before {@code instant}; returns how many were deleted. */
     @Modifying
     @Transactional
