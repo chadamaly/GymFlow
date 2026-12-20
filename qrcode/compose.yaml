@@ -1,16 +1,11 @@
+# Local dependencies only (started by Spring Boot Docker Compose support on ./mvnw spring-boot:run).
+# In K3s the database is vm-db and the settings come from environment variables.
 services:
   postgres:
-    image: 'postgres:latest'
+    image: 'postgres:18'
     environment:
-      - 'POSTGRES_DB=mydatabase'
+      - 'POSTGRES_DB=qrcode_db'
       - 'POSTGRES_PASSWORD=secret'
-      - 'POSTGRES_USER=myuser'
+      - 'POSTGRES_USER=qrcode'
     ports:
       - '5432'
-  rabbitmq:
-    image: 'rabbitmq:latest'
-    environment:
-      - 'RABBITMQ_DEFAULT_PASS=secret'
-      - 'RABBITMQ_DEFAULT_USER=myuser'
-    ports:
-      - '5672'
