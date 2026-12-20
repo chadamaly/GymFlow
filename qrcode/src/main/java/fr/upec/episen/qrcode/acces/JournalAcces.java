@@ -35,14 +35,16 @@ public class JournalAcces {
     @Column(nullable = false, length = 10)
     private Decision decision;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 40)
-    private String motif;
+    private Motif motif;
 
     protected JournalAcces() {
         // for JPA
     }
 
-    public JournalAcces(String usagerId, String salleId, Instant horodatage, Decision decision, String motif) {
+    public JournalAcces(String usagerId, String salleId, Instant horodatage, Decision decision, Motif motif) {
         this.id = UUID.randomUUID();
         this.usagerId = usagerId;
         this.salleId = salleId;
@@ -56,5 +58,5 @@ public class JournalAcces {
     public String getSalleId() { return salleId; }
     public Instant getHorodatage() { return horodatage; }
     public Decision getDecision() { return decision; }
-    public String getMotif() { return motif; }
+    public Motif getMotif() { return motif; }
 }
