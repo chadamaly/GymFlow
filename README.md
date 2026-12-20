@@ -97,6 +97,28 @@ docker build -t <service> .     # build the image, as the CD does
 reads its configuration from environment variables (database, Kafka and Keycloak settings are
 injected by the platform). Details: [infra/README.md – section 9](infra/README.md#9-deploying-a-microservice-contract-for-the-developers).
 
+## Use case 2 – coach notification: how to try it
+
+```
+reservation (POST /cours/{id}/inscriptions) ──Kafka gymflow.inscriptions──> notification ──WebSocket──> Pro portal
+reservation (every minute: course starts in < 2 h and nobody registered) ──COURS_VIDE──┘
+```
+
+| What | Where |
+|---|---|
+| Pro portal (live notifications + demo buttons) | `https://<router address>/api/notification/portail-pro/` |
+| Plan a course (`coachId`, `titre`, `debut`, `capacite`) | `POST /api/reservation/cours` |
+| Register a member | `POST /api/reservation/cours/{id}/inscriptions` `{"usagerId":"u1"}` |
+| Coach agenda | `GET /api/reservation/cours?coachId=coach-1` |
+| Notification history | `GET /api/notification/notifications?coachId=coach-1` |
+| WebSocket | `wss://<router address>/api/notification/ws/notifications?coachId=coach-1` |
+
+Kafka message (JSON, key = `coachId`): `{eventId, type, coursId, coachId, titre, debut, usagerId, nbInscrits, capacite, survenuLe}`
+with `type` = `INSCRIPTION_CREEE` or `COURS_VIDE`.
+
+Locally: run both services with `./mvnw spring-boot:run` (each `compose.yaml` starts PostgreSQL and Kafka;
+give the second service another port, e.g. `SERVER_PORT=8081`).
+
 ## Deployment
 
 | | |
@@ -114,7 +136,7 @@ How the infrastructure is built, secured, deployed and rebuilt from scratch:
 |---|---|
 | *Clara Adamaly* | Infrastructure, network, CI/CD |
 | *name* | Use case 3 – account creation + Keycloak |
-| *name* | Use case 2 – coach notification (Kafka + WebSocket) |
+| *name* | Use case 2 – coach notification (Kafka + WebSocket) – services `reservation` and `notification`, Pro portal |
 | *name* | Use case 1 – gym access with QR code |
 
 ## Roadmap

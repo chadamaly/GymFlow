@@ -46,6 +46,10 @@ kind: Service
 metadata:
   name: notification
   namespace: gymflow
+  annotations:
+    # WebSocket du portail pro : connexion longue, Kong ne doit pas la couper apres 60 s d'inactivite (ms)
+    konghq.com/read-timeout: "3600000"
+    konghq.com/write-timeout: "3600000"
 spec:
   selector: { app: notification }
   ports:
