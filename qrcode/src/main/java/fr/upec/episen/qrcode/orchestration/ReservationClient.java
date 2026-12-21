@@ -3,9 +3,9 @@ package fr.upec.episen.qrcode.orchestration;
 import java.time.Instant;
 
 /**
- * Question asked to the reservation service (planning, developer B).
- * Implementation chosen by gymflow.reservation.mode: "stub" (default, until the service is
- * delivered) or "http".
+ * Question asked to the reservation service (planning, use case 2).
+ * Implementation chosen by gymflow.reservation.mode: "http" (default, calls the service)
+ * or "stub" (fake answers, no call).
  */
 public interface ReservationClient {
 

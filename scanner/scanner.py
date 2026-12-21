@@ -104,7 +104,7 @@ class Services:
                           {"formule": formule, "dureeJours": duree_jours}, jwt=jwt)
 
     def reserver_creneau(self, usager_id: str, salle_id: str) -> dict:
-        # TEMPORARY endpoint of the reservation service (to be replaced by developer B)
+        # TEMPORARY endpoint of the reservation service (to be replaced by use case 2)
         return self.appel("POST", f"{self.reservation}/reservations/provisoires",
                           {"usagerId": usager_id, "salleId": salle_id})
 

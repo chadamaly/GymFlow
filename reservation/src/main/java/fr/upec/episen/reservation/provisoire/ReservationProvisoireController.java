@@ -19,7 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * TEMPORARY - placeholder added for use case 1 (gym access), to be REPLACED by the real
- * planning/reservation implementation (developer B). Everything lives in this package only:
+ * planning/reservation implementation (use case 2). Everything lives in this package only:
  * delete it when the real endpoint exists.
  *
  * <p>The one thing use case 1 needs is the contract of {@link #enCours}:

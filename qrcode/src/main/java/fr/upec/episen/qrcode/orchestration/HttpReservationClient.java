@@ -7,7 +7,7 @@ import java.time.Instant;
 /**
  * Calls reservation (gymflow.reservation.mode=http):
  * GET {url}/reservations/en-cours?usagerId=&salleId=&instant= -> {"reservee": true|false}.
- * CONTRACT TO BE CONFIRMED with developer B (owner of the reservation service).
+ * CONTRACT TO BE CONFIRMED with use case 2 (owner of the reservation service).
  */
 public class HttpReservationClient implements ReservationClient {
 

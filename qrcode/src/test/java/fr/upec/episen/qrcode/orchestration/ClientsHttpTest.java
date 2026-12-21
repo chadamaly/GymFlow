@@ -23,7 +23,7 @@ class ClientsHttpTest {
 
     private static final Instant INSTANT = Instant.parse("2026-12-20T10:00:00Z");
 
-    // ---------- reservation (contract to be confirmed with developer B) ----------
+    // ---------- reservation (contract to be confirmed with use case 2) ----------
 
     @Test
     void reservationAppelleLeContratEtLitLaReponse() {

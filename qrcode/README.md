@@ -63,7 +63,7 @@ authentication) and 5xx for "qrcode itself failed", so the scanner never confuse
 | Service | Call (inside the cluster) | Status |
 |---|---|---|
 | souscription | `GET http://souscription:8080/interne/abonnements/actif?usagerId=&instant=` → `{"actif": bool}` | done |
-| reservation | `GET http://reservation:8080/reservations/en-cours?usagerId=&salleId=&instant=` → `{"reservee": bool}` | **temporary** endpoint in `reservation/.../provisoire` (in-memory bookings, demo only), to be replaced by developer B with the same contract |
+| reservation | `GET http://reservation:8080/reservations/en-cours?usagerId=&salleId=&instant=` → `{"reservee": bool}` | **temporary** endpoint in `reservation/.../provisoire` (in-memory bookings, demo only), to be replaced by use case 2 with the same contract |
 
 `instant` is ISO-8601 in UTC (e.g. `2026-12-20T10:00:00Z`); `usagerId` is the Keycloak `sub`.
 

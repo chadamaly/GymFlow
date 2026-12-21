@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.Set;
 
 /**
- * Fake reservation service (gymflow.reservation.mode=stub, the default until developer B
- * delivers the real one): the members listed in
+ * Fake reservation service (gymflow.reservation.mode=stub, e.g. to test without the
+ * reservation service): the members listed in
  * gymflow.reservation.stub.usagers-avec-reservation have a booking in every gym, at any time.
  */
 public class StubReservationClient implements ReservationClient {
