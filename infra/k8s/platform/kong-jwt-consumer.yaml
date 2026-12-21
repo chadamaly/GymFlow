@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: keycloak-jwt-credential
+  namespace: gymflow
+  labels:
+    konghq.com/credential: jwt
+stringData:
+  key: "https://172.31.252.177/auth/realms/gymflow"
+  algorithm: "RS256"
+  rsa_public_key: |
+    -----BEGIN PUBLIC KEY-----
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo7SSxs6uRWOrg8DYMWOU1YNVLGPINP2mphBvz9KlStLangYM8YVqh2IZSm/G4extIS6Y38YNGN05lwX/NIaOP9Ywb42pQVxPsd0c0laBg+ASiU3fYAeVXCOScP4tnt+nYsUSZOzocrbgiGi+3Ae28fp3secldCySduE25f+yNiC/TiwI4M96WX1sRamaB5xxSuhSwd26skgW4fhRtIEvoVMkvFRR07pRLGcun2ndQdG6vdkfih/6iz1hdFHvhp2lotMZIxJ/7dkTlT31jFt1IbX1KRJro/PVb5YZlk/Hw3Y9CDlnunX31XLBhpIFoFIAwqPA1hdPfzbC6wMX4Y8ICQIDAQAB
+    -----END PUBLIC KEY-----
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongConsumer
+metadata:
+  name: keycloak-gymflow
+  namespace: gymflow
+  annotations:
+    kubernetes.io/ingress.class: kong
+username: keycloak-gymflow
+credentials:
+  - keycloak-jwt-credential
