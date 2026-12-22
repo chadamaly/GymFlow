@@ -115,7 +115,7 @@ How the infrastructure is built, secured, deployed and rebuilt from scratch:
 | *Clara Adamaly* | Infrastructure, network, CI/CD |
 | *name* | Use case 3 – account creation + Keycloak |
 | *name* | Use case 2 – coach notification (Kafka + WebSocket) |
-| *name* | Use case 1 – gym access with QR code |
+| *Alioune Tiendrebeogo* | Use case 1 – gym access with QR code |
 
 ## Roadmap
 

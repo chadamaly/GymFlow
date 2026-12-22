@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# QR-code images saved by "telephone"
+*.png
+.venv/
