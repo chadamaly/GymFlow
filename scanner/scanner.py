@@ -61,6 +61,10 @@ class ErreurHttp(Exception):
         self.statut = statut
 
 
+class ErreurAuthBorne(ErreurHttp):
+    """Keycloak did not give a token to the scanner (wrong secret, unknown client, unreachable)."""
+
+
 class AuthBorne:
     """JWT of the scanner itself (Keycloak client credentials grant), cached until shortly before expiry."""
     MARGE_S = 30
@@ -81,10 +85,10 @@ class AuthBorne:
                 with urllib.request.urlopen(requete, timeout=DELAI_HTTP_S, context=self.contexte_ssl) as r:
                     reponse = json.loads(r.read().decode())
             except urllib.error.HTTPError as e:
-                raise ErreurHttp(e.code, f"Keycloak refuse la borne '{self.client_id}' (HTTP {e.code}) : "
+                raise ErreurAuthBorne(e.code, f"Keycloak refuse la borne '{self.client_id}' (HTTP {e.code}) : "
                                          f"{e.read().decode(errors='replace')[:200]}")
             except (urllib.error.URLError, TimeoutError, OSError) as e:
-                raise ErreurHttp(None, f"Keycloak injoignable ({self.url_jeton}) : {getattr(e, 'reason', e)}")
+                raise ErreurAuthBorne(None, f"Keycloak injoignable ({self.url_jeton}) : {getattr(e, 'reason', e)}")
             self._jeton = reponse["access_token"]
             self._expire_a = time.monotonic() + max(0, int(reponse.get("expires_in", 60)) - self.MARGE_S)
         return self._jeton
@@ -198,12 +202,42 @@ def afficher_decision(resultat: dict, sortie=sys.stdout) -> int:
     return CODE_REFUSE
 
 
+# HTTP errors of a scan, explained for the person in front of the scanner (title, what to do).
+# 401/403 come from Kong or qrcode before any QR check: the scanner itself is rejected.
+ERREURS_BORNE = {
+    401: ("BORNE NON AUTHENTIFIEE",
+          "la borne n'a pas de jeton Keycloak valide : lancer avec --borne-client <client> "
+          "et le secret dans GYMFLOW_BORNE_SECRET"),
+    403: ("BORNE NON AUTORISEE",
+          "le compte utilisé n'a pas le rôle 'borne' (jeton d'usager ou client mal configuré)"),
+    429: ("TROP DE REQUETES",
+          "limite de débit de la passerelle atteinte : réessayer dans une minute"),
+}
+
+
+def afficher_erreur(e: ErreurHttp, sortie=sys.stdout) -> int:
+    if isinstance(e, ErreurAuthBorne):
+        titre, conseil = "BORNE NON AUTHENTIFIEE", f"{e} (vérifier le client et GYMFLOW_BORNE_SECRET)"
+    elif e.statut is None:
+        titre, conseil = "SERVICE INJOIGNABLE", str(e)
+    elif e.statut in ERREURS_BORNE:
+        titre, conseil = ERREURS_BORNE[e.statut]
+    elif e.statut >= 500:
+        titre, conseil = "PANNE DU CONTROLE D'ACCES", f"HTTP {e.statut} : prévenir l'accueil"
+    else:
+        titre, conseil = f"ERREUR HTTP {e.statut}", str(e)
+    print("!" * 44, file=sortie)
+    print(f"   {titre}  -  porte fermée", file=sortie)
+    print(f"   {conseil}", file=sortie)
+    print("!" * 44, file=sortie)
+    return CODE_ERREUR
+
+
 def scanner_une_fois(services: Services, jeton: str, salle: str, sortie=sys.stdout) -> int:
     try:
         return afficher_decision(services.verifier(jeton, salle), sortie)
     except ErreurHttp as e:
-        print(f"ERREUR : {e}", file=sortie)
-        return CODE_ERREUR
+        return afficher_erreur(e, sortie)
 
 
 # ------------------------------------------------------------- commands --------

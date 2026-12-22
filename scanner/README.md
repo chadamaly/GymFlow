@@ -42,6 +42,11 @@ python scanner.py -k --borne-client borne borne --salle salle-1
 `<url>/auth/realms/gymflow` (`http://localhost:8180/auth/realms/gymflow` with `--local`);
 `--keycloak` changes it. Without `--borne-client`, scans are sent without a token.
 
+When the scanner itself is rejected, the screen says why instead of a raw HTTP code (the door
+stays closed, exit code 2): `BORNE NON AUTHENTIFIEE` (401, or Keycloak refused the client),
+`BORNE NON AUTORISEE` (403, no `borne` role), `TROP DE REQUETES` (429, Kong rate limit),
+`PANNE DU CONTROLE D'ACCES` (5xx), `SERVICE INJOIGNABLE`.
+
 ## End-to-end demo (`scenario`)
 
 Needs a Keycloak token of a member (realm `gymflow`). The member id is the `sub` of the token.

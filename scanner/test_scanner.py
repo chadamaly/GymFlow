@@ -182,7 +182,8 @@ class AuthBorneTest(AvecFauxGymflow):
         FauxGymflow.exiger_borne = True
         sortie = io.StringIO()
         self.assertEqual(scanner.scanner_une_fois(self.services, "j", "salle-1", sortie), scanner.CODE_ERREUR)
-        self.assertIn("HTTP 401", sortie.getvalue())
+        self.assertIn("BORNE NON AUTHENTIFIEE", sortie.getvalue())
+        self.assertIn("--borne-client", sortie.getvalue())
 
     def test_mauvais_secret_refuse_par_keycloak(self):
         sortie = io.StringIO()
@@ -205,4 +206,14 @@ class AuthBorneTest(AvecFauxGymflow):
             code = scanner.main(["--url", self.url, "--borne-client", "borne",
                                  "verifier", "--salle", "s", "--jeton", "inconnu"])
         self.assertEqual(code, scanner.CODE_REFUSE)
+
+    def test_messages_d_erreur_explicites(self):
+        cas = {403: "BORNE NON AUTORISEE", 429: "TROP DE REQUETES",
+               503: "PANNE DU CONTROLE D'ACCES", None: "SERVICE INJOIGNABLE"}
+        for statut, titre in cas.items():
+            sortie = io.StringIO()
+            code = scanner.afficher_erreur(scanner.ErreurHttp(statut, "detail"), sortie)
+            self.assertEqual(code, scanner.CODE_ERREUR)
+            self.assertIn(titre, sortie.getvalue())
+            self.assertIn("porte fermée", sortie.getvalue())
 
