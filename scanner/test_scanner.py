@@ -23,6 +23,8 @@ class FauxGymflow(BaseHTTPRequestHandler):
     jetons: dict = {}          # jeton -> usager
     abonnes: set = set()
     reservations: set = set()  # (usager, salle)
+    exiger_borne = False       # qrcode with gymflow.borne.authentification=true
+    demandes_jeton_borne = 0   # calls to the Keycloak token endpoint
 
     def log_message(self, *args):
         pass
@@ -54,8 +56,18 @@ class FauxGymflow(BaseHTTPRequestHandler):
         self._repondre(404)
 
     def do_POST(self):
+        if self.path == "/auth/realms/gymflow/protocol/openid-connect/token":
+            from urllib.parse import parse_qs
+            form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            FauxGymflow.demandes_jeton_borne += 1
+            if form.get("grant_type") != ["client_credentials"] or form.get("client_secret") != ["bon-secret"]:
+                return self._repondre(401, {"error": "unauthorized_client"})
+            return self._repondre(200, {"access_token": faux_jwt("service-account-" + form["client_id"][0]),
+                                        "expires_in": 300})
         corps = self._corps()
         if self.path == "/api/qrcode/acces/verifier":
+            if self.exiger_borne and not (self._usager() or "").startswith("service-account-"):
+                return self._repondre(401)
             usager = self.jetons.get(corps["jeton"])
             if usager is None:
                 return self._repondre(200, {"decision": "REFUSE", "motif": "QR_EXPIRED"})
@@ -77,7 +89,8 @@ class FauxGymflow(BaseHTTPRequestHandler):
         self._repondre(404)
 
 
-class ScannerTest(unittest.TestCase):
+class AvecFauxGymflow(unittest.TestCase):
+    """Starts the fake GymFlow once per test class and resets its state before each test."""
 
     @classmethod
     def setUpClass(cls):
@@ -92,6 +105,10 @@ class ScannerTest(unittest.TestCase):
 
     def setUp(self):
         FauxGymflow.jetons, FauxGymflow.abonnes, FauxGymflow.reservations = {}, set(), set()
+        FauxGymflow.exiger_borne, FauxGymflow.demandes_jeton_borne = False, 0
+
+
+class ScannerTest(AvecFauxGymflow):
 
     def test_sub_du_jwt(self):
         self.assertEqual(scanner.sub_du_jwt(faux_jwt("abc-123")), "abc-123")
@@ -144,3 +161,48 @@ class ScannerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AuthBorneTest(AvecFauxGymflow):
+    """The scanner authenticates itself to Keycloak (client credentials) when qrcode requires it."""
+
+    def borne(self, secret: str) -> "scanner.Services":
+        services = scanner.Services.depuis_passerelle(self.url, insecure=False)
+        services.auth_borne = scanner.AuthBorne(f"{self.url}/auth/realms/gymflow", "borne", secret)
+        return services
+
+    def test_borne_authentifiee_jeton_demande_une_seule_fois(self):
+        FauxGymflow.exiger_borne = True
+        services, sortie = self.borne("bon-secret"), io.StringIO()
+        self.assertEqual(scanner.scanner_une_fois(services, "inconnu", "salle-1", sortie), scanner.CODE_REFUSE)
+        self.assertEqual(scanner.scanner_une_fois(services, "inconnu", "salle-1", sortie), scanner.CODE_REFUSE)
+        self.assertEqual(FauxGymflow.demandes_jeton_borne, 1)   # cached until shortly before expiry
+
+    def test_borne_sans_jeton_refusee_par_qrcode(self):
+        FauxGymflow.exiger_borne = True
+        sortie = io.StringIO()
+        self.assertEqual(scanner.scanner_une_fois(self.services, "j", "salle-1", sortie), scanner.CODE_ERREUR)
+        self.assertIn("HTTP 401", sortie.getvalue())
+
+    def test_mauvais_secret_refuse_par_keycloak(self):
+        sortie = io.StringIO()
+        self.assertEqual(scanner.scanner_une_fois(self.borne("faux"), "j", "salle-1", sortie), scanner.CODE_ERREUR)
+        self.assertIn("Keycloak refuse la borne", sortie.getvalue())
+
+    def test_client_sans_secret_dans_l_environnement(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"GYMFLOW_BORNE_SECRET": ""}):
+            code = scanner.main(["--url", self.url, "--borne-client", "borne",
+                                 "verifier", "--salle", "s", "--jeton", "j"])
+        self.assertEqual(code, scanner.CODE_ERREUR)
+
+    def test_secret_lu_dans_l_environnement(self):
+        import os
+        from unittest import mock
+        FauxGymflow.exiger_borne = True
+        with mock.patch.dict(os.environ, {"GYMFLOW_BORNE_SECRET": "bon-secret"}):
+            code = scanner.main(["--url", self.url, "--borne-client", "borne",
+                                 "verifier", "--salle", "s", "--jeton", "inconnu"])
+        self.assertEqual(code, scanner.CODE_REFUSE)
+

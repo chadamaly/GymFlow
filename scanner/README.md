@@ -27,6 +27,21 @@ The default address is `https://172.31.252.177` (`--url` or `$GYMFLOW_URL` to ch
 `--local` targets services started on the PC with `./mvnw spring-boot:run`
 (qrcode :8080, souscription :8081, reservation :8082).
 
+## Scanner authentication
+
+When qrcode runs with `gymflow.borne.authentification=true`, the scanner must send its own JWT.
+It is a Keycloak confidential client: it gets the token with the client credentials grant and
+keeps it until shortly before it expires.
+
+```bash
+export GYMFLOW_BORNE_SECRET=<secret of the client>     # never on the command line
+python scanner.py -k --borne-client borne borne --salle salle-1
+```
+
+`--borne-client` can also come from `$GYMFLOW_BORNE_CLIENT`. The realm URL defaults to
+`<url>/auth/realms/gymflow` (`http://localhost:8180/auth/realms/gymflow` with `--local`);
+`--keycloak` changes it. Without `--borne-client`, scans are sent without a token.
+
 ## End-to-end demo (`scenario`)
 
 Needs a Keycloak token of a member (realm `gymflow`). The member id is the `sub` of the token.
