@@ -67,14 +67,18 @@ again (defence in depth), so a member token on `POST /acces/verifier` gets 403 a
 The member keeps their own identity: `GET /acces/qr` uses the member's JWT and the QR token is
 bound to its `sub`.
 
-Off by default (`gymflow.borne.authentification=false`) so that turning it on does not break the
-cluster before the Keycloak client exists there. To turn it on:
+Off by default in `application.properties` (`gymflow.borne.authentification=false`), on in the
+cluster (`infra/k8s/apps/qrcode.yaml`):
 
-1. realm `gymflow`: realm role `borne`; client `borne` (client authentication on, service
-   accounts on, other flows off); give the role `borne` to its service account. The client
-   secret goes to the vault, never to the repository;
-2. qrcode: `GYMFLOW_BORNE_AUTHENTIFICATION=true`;
-3. scanner: `--borne-client borne` and the secret in `$GYMFLOW_BORNE_SECRET`.
+1. realm `gymflow`: `infra/keycloak/client-borne.sh https://<router IP>/auth` (with `INSECURE=1`
+   for the self-signed certificate) creates the realm role `borne`, the confidential client
+   `borne` and gives the role to its service account. It can be run again safely and prints the
+   client secret. Only the scanner needs that secret: qrcode checks tokens with the realm public
+   keys, so the secret goes neither to the repository nor to Kubernetes;
+2. qrcode: `GYMFLOW_BORNE_AUTHENTIFICATION=true` (Deployment env);
+3. Kong: plugin `jwt-keycloak` on the qrcode route, so the gateway rejects requests without a
+   valid realm token before they reach the pods;
+4. scanner: `--borne-client borne` and the secret in `$GYMFLOW_BORNE_SECRET`.
 
 Realm roles are read from the `realm_access.roles` claim and become `ROLE_<role>`.
 
@@ -110,9 +114,8 @@ Deployment: 3 to 6 replicas (`infra/k8s/apps/hpa-qrcode.yaml`).
 
 ## Known limits of version 1
 
-- Scanner authentication is off until the Keycloak client `borne` exists in the cluster realm
-  (see above). Until then any client can try tokens (128 random bits, 60 s lifetime and the
-  log make guessing useless, and Kong rate-limits).
+- Scanner authentication needs the Keycloak client `borne` in the cluster realm (step 1 above):
+  without it, scanners get 401.
 - A scanner token is not bound to one gym: any authenticated scanner may send any `salleId`.
 - The reservation side is a temporary in-memory endpoint (bookings lost on restart).
 - souscription's `/interne/**` is reachable through Kong until the gateway blocks it.

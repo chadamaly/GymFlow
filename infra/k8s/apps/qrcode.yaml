@@ -22,9 +22,10 @@ spec:
           envFrom:
             - configMapRef: { name: gymflow-common }   # Kafka, Keycloak, ...
             - secretRef: { name: qrcode-db }          # SPRING_DATASOURCE_URL/USERNAME/PASSWORD
-          # Service-specific variables go here
-          # env:
-          #   - { name: MY_VARIABLE, value: "..." }
+          env:
+            # POST /acces/verifier only for the scanners: JWT of the Keycloak client "borne"
+            # with the realm role "borne" (created by infra/keycloak/client-borne.sh)
+            - { name: GYMFLOW_BORNE_AUTHENTIFICATION, value: "true" }
           resources:
             requests: { cpu: 100m, memory: 384Mi }     # reserved for scheduling (and HPA)
             limits:   { memory: 768Mi }
@@ -60,7 +61,9 @@ metadata:
   namespace: gymflow
   annotations:
     konghq.com/strip-path: "true"           # the service receives /... instead of /api/qrcode/...
-    konghq.com/plugins: rate-limit          # add ",jwt-keycloak" once the JWT plugin is ready
+    # jwt-keycloak: Kong rejects any request without a valid token of the realm, before qrcode.
+    # Member token for GET /acces/qr, scanner token for POST /acces/verifier (roles checked by qrcode)
+    konghq.com/plugins: rate-limit,jwt-keycloak
 spec:
   ingressClassName: kong
   rules:
