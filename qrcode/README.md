@@ -38,7 +38,7 @@ Public URL: `https://<router address>/api/qrcode/...` (Kong strips `/api/qrcode`
 | `POST /acces/verifier` | scanner JWT with realm role `borne` if `gymflow.borne.authentification=true`, none otherwise | body `{jeton, salleId}` → `{decision: AUTORISE\|REFUSE, motif}` |
 | `GET /actuator/health/**` | none | Kubernetes probes |
 
-**QR token:** 128 random bits (`SecureRandom`), base64url, valid **60 s**. Only its SHA-256
+**QR token:** 128 random bits (`SecureRandom`), base64url, valid **2 min**. Only its SHA-256
 fingerprint is stored (`qr_jeton`), so the replicas share it through the database and no
 signing key is needed. Expired tokens are purged every minute.
 
@@ -100,7 +100,7 @@ Realm roles are read from the `realm_access.roles` claim and become `ROLE_<role>
 | `gymflow.reservation.url` / `gymflow.souscription.url` | `http://<service>:8080` | internal addresses |
 | `gymflow.acces.delai-max` | `2s` | time budget of the two parallel calls |
 | `gymflow.http.connect-timeout` / `read-timeout` | `500ms` / `2s` | HTTP client timeouts |
-| `gymflow.qr.duree-vie` | `60s` | token lifetime |
+| `gymflow.qr.duree-vie` | `120s` | token lifetime |
 | `gymflow.borne.authentification` | `false` | `true`: `POST /acces/verifier` needs a scanner JWT (`GYMFLOW_BORNE_AUTHENTIFICATION=true`) |
 | `gymflow.borne.role` | `borne` | realm role of the scanner service accounts |
 

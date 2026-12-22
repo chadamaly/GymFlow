@@ -12,6 +12,6 @@ import java.time.Duration;
  * @param tailleImage width = height of the PNG image, in pixels
  */
 @ConfigurationProperties("gymflow.qr")
-public record QrProperties(@DefaultValue("60s") Duration dureeVie,
+public record QrProperties(@DefaultValue("120s") Duration dureeVie,
                            @DefaultValue("300") int tailleImage) {
 }

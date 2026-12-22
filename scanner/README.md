@@ -6,7 +6,7 @@ QR code from a PNG image). Not a microservice: it runs on a PC, outside the clus
 part of the CI/CD.
 
 ```
-phone (telephone)  ── GET  /api/qrcode/acces/qr        (Keycloak JWT) ─> QR code (60 s, single use)
+phone (telephone)  ── GET  /api/qrcode/acces/qr        (Keycloak JWT) ─> QR code (2 min, single use)
 scanner (borne)    ── POST /api/qrcode/acces/verifier  {jeton, salleId} ─> AUTORISE | REFUSE + reason
 ```
 
