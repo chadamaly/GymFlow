@@ -1,0 +1,46 @@
+# scanner – entrance scanner simulator (use case 1)
+
+Simulates the QR-code scanner at the entrance of a gym, and the member's phone.
+Python 3.10+, **standard library only** (optional: `pip install opencv-python` to read a
+QR code from a PNG image). Not a microservice: it runs on a PC, outside the cluster, and is not
+part of the CI/CD.
+
+```
+phone (telephone)  ── GET  /api/qrcode/acces/qr        (Keycloak JWT) ─> QR code (60 s, single use)
+scanner (borne)    ── POST /api/qrcode/acces/verifier  {jeton, salleId} ─> AUTORISE | REFUSE + reason
+```
+
+## Commands
+
+The default address is `https://172.31.252.177` (`--url` or `$GYMFLOW_URL` to change it).
+`-k` accepts the self-signed certificate of HAProxy.
+
+| Command | What it does |
+|---|---|
+| `python scanner.py -k borne --salle salle-1` | interactive scanner: paste a token or a PNG path, `q` to quit |
+| `python scanner.py -k verifier --salle salle-1 --jeton <JETON>` | one scan; exit code 0 = open, 1 = refused, 2 = error |
+| `python scanner.py -k image --salle salle-1 qr.png` | one scan from a QR-code image (opencv-python) |
+| `python scanner.py -k telephone --token <JWT> --sortie qr.png` | the phone: gets a QR code, saves the image |
+| `python scanner.py -k scenario --token <JWT> --salle salle-1` | full demo, see below |
+| `python scanner.py -k charge --requetes 600 --paralleles 20` | load for the autoscaling demo (`kubectl -n gymflow get hpa -w`) |
+
+`--local` targets services started on the PC with `./mvnw spring-boot:run`
+(qrcode :8080, souscription :8081, reservation :8082).
+
+## End-to-end demo (`scenario`)
+
+Needs a Keycloak token of a member (realm `gymflow`). The member id is the `sub` of the token.
+
+1. QR code obtained, demo subscription created, **no booking** → `REFUSE / NO_BOOKING`
+2. a one-hour slot is booked (temporary reservation endpoint)
+3. the same QR code is scanned → `AUTORISE / OK`, the door opens
+4. scanned again → `REFUSE / QR_EXPIRED` (single use)
+5. invented QR code → `REFUSE / QR_EXPIRED`
+
+`--deja-abonne` skips the subscription creation.
+
+## Tests
+
+```bash
+python -m unittest -v      # against a fake GymFlow started by the tests, no network needed
+```
