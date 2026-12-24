@@ -20,17 +20,17 @@ export class AuthService {
     const verifier = sessionStorage.getItem('gymflow.oidc.verifier');
     sessionStorage.removeItem('gymflow.oidc.state');
     sessionStorage.removeItem('gymflow.oidc.verifier');
-    if (!expectedState || state !== expectedState || !verifier) throw new Error('Réponse OIDC invalide.');
+    if (!expectedState || state !== expectedState || !verifier) throw new Error('Rï¿½ponse OIDC invalide.');
 
     const response = await fetch(`${this.issuer}/protocol/openid-connect/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'authorization_code', client_id: environment.clientId, code,
-        redirect_uri: `${location.origin}/auth/callback`, code_verifier: verifier,
+        redirect_uri: `${location.origin}/callback`, code_verifier: verifier,
       }),
     });
-    if (!response.ok) throw new Error('La connexion Keycloak a échoué.');
+    if (!response.ok) throw new Error('La connexion Keycloak a ï¿½chouï¿½.');
     const token = await response.json() as { access_token: string; id_token?: string; expires_in: number };
     this.save({ accessToken: token.access_token, idToken: token.id_token, expiresAt: Date.now() + token.expires_in * 1000 });
     history.replaceState({}, '', '/dashboard');
