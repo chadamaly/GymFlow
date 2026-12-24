@@ -135,7 +135,7 @@ How the infrastructure is built, secured, deployed and rebuilt from scratch:
 | Member | Responsibility |
 |---|---|
 | *Clara Adamaly* | Infrastructure, network, CI/CD |
-| *name* | Use case 3 – account creation + Keycloak |
+| *Maxime SOUPGUI* | Use case 3 – account creation + Keycloak |
 | *Junior FOKOU* | Use case 2 – coach notification (Kafka + WebSocket) |
 | *Alioune Tiendrebeogo* | Use case 1 – gym access with QR code |
 
