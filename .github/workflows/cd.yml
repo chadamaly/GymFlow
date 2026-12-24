@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [utilisateur, reservation, qrcode, souscription, notification]
+        service: [utilisateur, reservation, qrcode, souscription, notification, core-usager]
     steps:
       - name: Get the code
         uses: actions/checkout@v4
@@ -75,7 +75,7 @@ jobs:
 
       - name: Wait until every service is ready
         run: |
-          for s in utilisateur reservation qrcode souscription notification; do
+          for s in utilisateur reservation qrcode souscription notification core-usager; do
             kubectl -n gymflow rollout status deployment/$s --timeout=180s
           done
 
