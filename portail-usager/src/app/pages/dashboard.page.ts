@@ -1,0 +1,29 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { environment } from '../../environments/environment';
+type Profile = { prenom?: string; nom?: string; email?: string; telephone?: string; adresse?: string; dateNaissance?: string };
+@Component({ standalone: true, imports: [ReactiveFormsModule], template: `
+<div class="dashboard"><div class="dashboard-heading"><div><span class="eyebrow">VOTRE ESPACE GYMFLOW</span><h1>Bonjour<span class="accent-dot">.</span></h1><p>Retrouvez ici tout ce qui fait bouger votre quotidien.</p></div><div class="today-pill"><span class="live-dot"></span> Votre espace est prêt</div></div>
+@if (message()) { <div class="notice" role="status">{{ message() }}</div> }
+<div class="dashboard-grid"><section class="panel profile-panel"><div class="panel-heading"><div><span class="panel-kicker">VOS INFORMATIONS</span><h2>Mon profil</h2></div><span class="panel-symbol">?</span></div>
+<form [formGroup]="form" (ngSubmit)="saveProfile()"><div class="form-grid"><label>Prénom<input formControlName="prenom" autocomplete="given-name"></label><label>Nom<input formControlName="nom" autocomplete="family-name"></label><label class="wide">Adresse e-mail<input formControlName="email" type="email" autocomplete="email"></label><label>Téléphone<input formControlName="telephone" type="tel" autocomplete="tel"></label><label>Date de naissance<input formControlName="dateNaissance" type="date"></label><label class="wide">Adresse<input formControlName="adresse" autocomplete="street-address"></label></div><button class="button button-dark save-button" type="submit" [disabled]="saving()">{{ saving() ? 'Enregistrement…' : 'Enregistrer les modifications' }} <span>?</span></button></form></section>
+<div class="side-panels"><section class="panel compact-panel"><div class="panel-heading"><div><span class="panel-kicker">ON CONTINUE</span><h2>Mes abonnements</h2></div><span class="panel-symbol">?</span></div><p class="panel-description">{{ subscriptions().length ? 'Votre formule est prête à être consultée.' : 'Aucun abonnement pour le moment. Votre prochaine étape commence ici.' }}</p><ul class="item-list">@for (item of subscriptions(); track $index) { <li><span>{{ item['nom'] || item['type'] || 'Abonnement' }}</span><small>{{ item['statut'] || item['status'] || 'Actif' }}</small></li> }</ul><button class="button button-soft" type="button" (click)="subscribe()" [disabled]="saving()">+ Découvrir un abonnement</button></section>
+<section class="panel compact-panel reservation-panel"><div class="panel-heading"><div><span class="panel-kicker">À VOTRE AGENDA</span><h2>Mes réservations</h2></div><span class="panel-symbol">?</span></div><p class="panel-description">{{ reservations().length ? 'Vos prochains rendez-vous avec le mouvement.' : 'Votre agenda est libre. Choisissez votre prochain créneau.' }}</p><ul class="item-list">@for (item of reservations(); track $index) { <li><span>{{ item['nom'] || item['creneau'] || item['date'] || 'Séance réservée' }}</span><small>{{ item['statut'] || item['status'] || 'Confirmée' }}</small></li> }</ul><button class="button button-soft" type="button" (click)="reserve()" [disabled]="saving()">+ Réserver un créneau</button></section></div></div>
+<div class="dashboard-note"><span>?</span> Un petit pas aujourd’hui, une grande différence demain.</div></div>` })
+export class DashboardPage implements OnInit {
+  private readonly http = inject(HttpClient); private readonly fb = inject(FormBuilder);
+  readonly form = this.fb.group({ prenom: [''], nom: [''], email: [''], telephone: [''], adresse: [''], dateNaissance: [''] });
+  readonly subscriptions = signal<Record<string, any>[]>([]); readonly reservations = signal<Record<string, any>[]>([]);
+  readonly message = signal(''); readonly saving = signal(false);
+  private get base(): string { return environment.apiUrl; }
+  ngOnInit(): void {
+    this.http.get<Profile>(`${this.base}/moi`).subscribe({ next: (profile) => this.form.patchValue(profile), error: () => this.message.set('Impossible de charger le profil. Vérifiez la connexion au service.') });
+    this.http.get<Record<string, any>[]>(`${this.base}/moi/abonnements`).subscribe({ next: (items) => this.subscriptions.set(Array.isArray(items) ? items : []), error: () => undefined });
+    this.http.get<Record<string, any>[]>(`${this.base}/moi/reservations`).subscribe({ next: (items) => this.reservations.set(Array.isArray(items) ? items : []), error: () => undefined });
+  }
+  saveProfile(): void { this.saving.set(true); this.http.put(`${this.base}/moi`, this.form.getRawValue()).subscribe({ next: () => this.message.set('Votre profil a bien été mis à jour.'), error: () => this.message.set('La mise à jour a échoué. Réessayez dans un instant.'), complete: () => this.saving.set(false) }); }
+  subscribe(): void { this.saving.set(true); this.http.post<Record<string, any>>(`${this.base}/moi/abonnements`, { type: 'DEMO', formule: 'Découverte' }).subscribe({ next: (item) => { this.subscriptions.update((items) => [...items, item ?? { nom: 'Formule découverte', statut: 'En cours' }]); this.message.set('Votre demande d’abonnement a été envoyée.'); }, error: () => this.message.set('Impossible de souscrire pour le moment.'), complete: () => this.saving.set(false) }); }
+  reserve(): void { this.saving.set(true); this.http.post<Record<string, any>>(`${this.base}/moi/reservations`, { type: 'DEMO', creneau: 'Prochain créneau disponible' }).subscribe({ next: (item) => { this.reservations.update((items) => [...items, item ?? { nom: 'Prochain créneau', statut: 'Demandée' }]); this.message.set('Votre demande de réservation a été envoyée.'); }, error: () => this.message.set('Impossible de réserver pour le moment.'), complete: () => this.saving.set(false) }); }
+}
+
