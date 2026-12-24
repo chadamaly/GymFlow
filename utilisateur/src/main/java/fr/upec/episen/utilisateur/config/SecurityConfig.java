@@ -19,9 +19,11 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health/**").permitAll()
+                .requestMatchers("/interne/**").permitAll()
                 .anyRequest().authenticated())
             // Validate the Keycloak token (public keys fetched from the JWK set URI)
             .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+            .sessionManagement(s -> s.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
             // Stateless REST API with tokens: no CSRF protection needed
             .csrf(csrf -> csrf.disable());
         return http.build();
