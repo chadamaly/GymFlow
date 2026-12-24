@@ -20,7 +20,7 @@ export class AuthService {
     const verifier = sessionStorage.getItem('gymflow.oidc.verifier');
     sessionStorage.removeItem('gymflow.oidc.state');
     sessionStorage.removeItem('gymflow.oidc.verifier');
-    if (!expectedState || state !== expectedState || !verifier) throw new Error('R�ponse OIDC invalide.');
+    if (!expectedState || state !== expectedState || !verifier) throw new Error('Réponse OIDC invalide.');
 
     const response = await fetch(`${this.issuer}/protocol/openid-connect/token`, {
       method: 'POST',
@@ -30,7 +30,7 @@ export class AuthService {
         redirect_uri: `${location.origin}/callback`, code_verifier: verifier,
       }),
     });
-    if (!response.ok) throw new Error('La connexion Keycloak a �chou�.');
+    if (!response.ok) throw new Error('La connexion Keycloak a échoué.');
     const token = await response.json() as { access_token: string; id_token?: string; expires_in: number };
     this.save({ accessToken: token.access_token, idToken: token.id_token, expiresAt: Date.now() + token.expires_in * 1000 });
     history.replaceState({}, '', '/dashboard');
@@ -45,7 +45,7 @@ export class AuthService {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
     const challenge = this.base64Url(new Uint8Array(digest));
     const params = new URLSearchParams({
-      client_id: environment.clientId, redirect_uri: `${location.origin}/auth/callback`,
+      client_id: environment.clientId, redirect_uri: `${location.origin}/callback`,
       response_type: 'code', scope: 'openid profile email', code_challenge: challenge,
       code_challenge_method: 'S256', state,
     });
