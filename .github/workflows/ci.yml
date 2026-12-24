@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false        # one failing service does not cancel the others
       matrix:                 # the job runs once per service, in parallel
-        service: [utilisateur, reservation, qrcode, souscription, notification]
+        service: [utilisateur, reservation, qrcode, souscription, notification, core-usager]
 
     # Throwaway PostgreSQL for the tests (@SpringBootTest needs a database)
     services:

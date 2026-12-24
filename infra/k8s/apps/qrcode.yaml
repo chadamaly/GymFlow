@@ -60,7 +60,7 @@ metadata:
   namespace: gymflow
   annotations:
     konghq.com/strip-path: "true"           # the service receives /... instead of /api/qrcode/...
-    konghq.com/plugins: rate-limit          # add ",jwt-keycloak" once the JWT plugin is ready
+    konghq.com/plugins: rate-limit,jwt-keycloak          # add ",jwt-keycloak" once the JWT plugin is ready
 spec:
   ingressClassName: kong
   rules:
