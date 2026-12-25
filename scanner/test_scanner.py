@@ -84,6 +84,8 @@ class FauxGymflow(BaseHTTPRequestHandler):
             self.abonnes.add(usager)
             return self._repondre(201, {"usagerId": usager, "statut": "ACTIF"})
         if self.path == "/api/reservation/reservations/provisoires":
+            if not self._usager():   # Kong: JWT required on /api/reservation
+                return self._repondre(401)
             self.reservations.add((corps["usagerId"], corps["salleId"]))
             return self._repondre(201, corps)
         self._repondre(404)
