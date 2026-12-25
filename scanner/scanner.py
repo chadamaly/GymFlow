@@ -216,11 +216,14 @@ ERREURS_BORNE = {
 }
 
 
-def afficher_erreur(e: ErreurHttp, sortie=sys.stdout) -> int:
+def afficher_erreur(e: ErreurHttp, sortie=sys.stdout, avec_jeton_borne: bool = False) -> int:
     if isinstance(e, ErreurAuthBorne):
         titre, conseil = "BORNE NON AUTHENTIFIEE", f"{e} (vérifier le client et GYMFLOW_BORNE_SECRET)"
     elif e.statut is None:
         titre, conseil = "SERVICE INJOIGNABLE", str(e)
+    elif e.statut == 401 and avec_jeton_borne:
+        # The scanner did get a Keycloak token: the gateway or qrcode rejected it
+        titre, conseil = "JETON DE LA BORNE REJETE", f"refusé par la passerelle ou par qrcode : {e}"
     elif e.statut in ERREURS_BORNE:
         titre, conseil = ERREURS_BORNE[e.statut]
     elif e.statut >= 500:
@@ -238,7 +241,7 @@ def scanner_une_fois(services: Services, jeton: str, salle: str, sortie=sys.stdo
     try:
         return afficher_decision(services.verifier(jeton, salle), sortie)
     except ErreurHttp as e:
-        return afficher_erreur(e, sortie)
+        return afficher_erreur(e, sortie, avec_jeton_borne=services.auth_borne is not None)
 
 
 # ------------------------------------------------------------- commands --------

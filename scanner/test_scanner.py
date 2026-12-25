@@ -219,3 +219,10 @@ class AuthBorneTest(AvecFauxGymflow):
             self.assertIn(titre, sortie.getvalue())
             self.assertIn("porte fermée", sortie.getvalue())
 
+    def test_jeton_de_borne_rejete_par_la_passerelle(self):
+        sortie = io.StringIO()
+        erreur = scanner.ErreurHttp(401, "HTTP 401 : No credentials found for given 'iss'")
+        scanner.afficher_erreur(erreur, sortie, avec_jeton_borne=True)
+        self.assertIn("JETON DE LA BORNE REJETE", sortie.getvalue())
+        self.assertIn("No credentials found", sortie.getvalue())
+
