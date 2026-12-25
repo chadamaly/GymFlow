@@ -145,10 +145,11 @@ class Services:
         return self.appel("POST", f"{self.souscription}/abonnements",
                           {"formule": formule, "dureeJours": duree_jours}, jwt=jwt)
 
-    def reserver_creneau(self, usager_id: str, salle_id: str) -> dict:
-        # TEMPORARY endpoint of the reservation service (to be replaced by use case 2)
+    def reserver_creneau(self, usager_id: str, salle_id: str, jwt: str | None = None) -> dict:
+        # TEMPORARY endpoint of the reservation service (to be replaced by use case 2).
+        # The member token is sent because Kong requires a JWT on /api/reservation.
         return self.appel("POST", f"{self.reservation}/reservations/provisoires",
-                          {"usagerId": usager_id, "salleId": salle_id})
+                          {"usagerId": usager_id, "salleId": salle_id}, jwt=jwt)
 
 
 def _contexte_ssl(insecure: bool) -> ssl.SSLContext | None:
@@ -321,7 +322,7 @@ def cmd_scenario(services: Services, args) -> int:
         attendre(services.verifier(jeton, args.salle), "REFUSE", "NO_BOOKING")
 
         etape("2. L'usager réserve un créneau d'1 h (reservation, endpoint provisoire)")
-        services.reserver_creneau(usager, args.salle)
+        services.reserver_creneau(usager, args.salle, args.token)
         print("    créneau réservé, il commence maintenant")
 
         etape("3. Il présente son QR-code : la porte s'ouvre")
