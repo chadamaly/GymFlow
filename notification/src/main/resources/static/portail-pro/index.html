@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GymFlow – Portail Pro</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --txt:#1c2330; --mut:#667085; --bord:#dfe3ea; --acc:#2457d6; --ok:#117a45; --warn:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141821; --card:#1d2330; --txt:#e8ebf2; --mut:#98a2b3; --bord:#2e3647; --acc:#7aa2ff; --ok:#4ade80; --warn:#fbbf24; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; display:grid; gap:16px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:1.35rem; margin:0; } h2 { font-size:1rem; margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--bord); border-radius:10px; padding:16px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+  label { display:grid; gap:3px; font-size:.8rem; color:var(--mut); }
+  input { font:inherit; padding:7px 9px; border:1px solid var(--bord); border-radius:6px; background:var(--bg); color:var(--txt); min-width:0; }
+  button { font:inherit; padding:8px 14px; border:0; border-radius:6px; background:var(--acc); color:#fff; cursor:pointer; }
+  button.sec { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  .pill { font-size:.8rem; padding:3px 10px; border-radius:99px; border:1px solid var(--bord); color:var(--mut); }
+  .pill.on { color:var(--ok); border-color:var(--ok); }
+  ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  li.notif { border:1px solid var(--bord); border-left-width:5px; border-radius:8px; padding:10px 12px; display:grid; gap:2px; }
+  li.INSCRIPTION_CREEE { border-left-color:var(--ok); } li.COURS_VIDE { border-left-color:var(--warn); }
+  li.nouv { animation: flash 2.5s ease-out; }
+  @keyframes flash { from { background: color-mix(in srgb, var(--acc) 25%, transparent); } to { background: transparent; } }
+  .tag { font-size:.72rem; font-weight:600; letter-spacing:.03em; } .INSCRIPTION_CREEE .tag { color:var(--ok); } .COURS_VIDE .tag { color:var(--warn); }
+  .mut { color:var(--mut); font-size:.8rem; } #log { white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>GymFlow – Portail Pro (coach)</h1>
+    <span id="etat" class="pill">Deconnecte</span>
+  </header>
+
+  <section class="card">
+    <h2>Mes notifications en direct</h2>
+    <div class="row">
+      <label>Identifiant coach <input id="coachId" value="coach-1"></label>
+      <button id="connecter">Se connecter</button>
+    </div>
+    <p class="mut">Les nouvelles inscriptions et les alertes « cours vide » (moins de 2 h avant le cours) apparaissent ici sans recharger la page.</p>
+    <ul id="liste"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Demo – simuler le planning</h2>
+    <p class="mut">Appelle le service reservation (<span id="resaBase"></span>).</p>
+    <div class="row">
+      <label>Titre <input id="titre" value="Cross training"></label>
+      <label>Debut dans (min) <input id="dans" type="number" value="90" min="1" style="width:110px"></label>
+      <label>Capacite <input id="capa" type="number" value="10" min="1" style="width:90px"></label>
+      <button id="planifier">Planifier le cours</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>Cours n° <input id="coursId" type="number" style="width:90px"></label>
+      <label>Usager <input id="usager" value="usager-1"></label>
+      <button id="inscrire" class="sec">Inscrire l'usager</button>
+    </div>
+    <p id="log" class="mut"></p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// /api/notification/portail-pro/index.html  ->  base = /api/notification   (vide si servi a la racine)
+const NOTIF_BASE = location.pathname.replace(/\/portail-pro\/.*$/, '');
+const RESA_BASE = NOTIF_BASE.replace(/\/notification$/, '/reservation');
+$('resaBase').textContent = location.origin + RESA_BASE + '/cours';
+
+let ws, ping, timer, voulu = false;
+const vu = new Set();
+
+function etat(on, txt) { $('etat').textContent = txt; $('etat').classList.toggle('on', on); }
+function heure(iso) { return new Date(iso).toLocaleString('fr-FR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' }); }
+
+function afficher(n, nouveau) {
+  if (vu.has(n.id)) return;
+  vu.add(n.id);
+  const li = document.createElement('li');
+  li.className = 'notif ' + n.type + (nouveau ? ' nouv' : '');
+  const tag = document.createElement('span'); tag.className = 'tag';
+  tag.textContent = n.type === 'COURS_VIDE' ? 'ALERTE COURS VIDE' : 'NOUVELLE INSCRIPTION';
+  const msg = document.createElement('span'); msg.textContent = n.message;
+  const quand = document.createElement('span'); quand.className = 'mut'; quand.textContent = heure(n.creeLe);
+  li.append(tag, msg, quand);
+  $('liste').prepend(li);
+}
+
+async function historique(coachId) {
+  const r = await fetch(NOTIF_BASE + '/notifications?coachId=' + encodeURIComponent(coachId));
+  if (r.ok) (await r.json()).reverse().forEach(n => afficher(n, false));
+}
+
+function connecter() {
+  clearTimeout(timer); clearInterval(ping);
+  if (ws) { voulu = false; ws.close(); }
+  const coachId = $('coachId').value.trim();
+  if (!coachId) return;
+  voulu = true; vu.clear(); $('liste').innerHTML = '';
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + NOTIF_BASE + '/ws/notifications?coachId=' + encodeURIComponent(coachId);
+  ws = new WebSocket(url);
+  ws.onopen = () => { etat(true, 'Connecte – ' + coachId); historique(coachId); ping = setInterval(() => ws.readyState === 1 && ws.send('ping'), 20000); };
+  ws.onmessage = e => { if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.type !== 'CONNECTE') afficher(m, true); };
+  ws.onclose = () => { clearInterval(ping); etat(false, 'Deconnecte'); if (voulu) timer = setTimeout(connecter, 3000); };
+}
+
+async function appeler(chemin, corps) {
+  const r = await fetch(RESA_BASE + chemin, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(corps) });
+  const texte = await r.text();
+  $('log').textContent = r.status + ' ' + texte;
+  return r.ok ? JSON.parse(texte) : null;
+}
+
+$('connecter').onclick = connecter;
+$('planifier').onclick = async () => {
+  const debut = new Date(Date.now() + Number($('dans').value) * 60000).toISOString();
+  const c = await appeler('/cours', { coachId: $('coachId').value.trim(), titre: $('titre').value, debut, capacite: Number($('capa').value) });
+  if (c) $('coursId').value = c.id;
+};
+$('inscrire').onclick = () => appeler('/cours/' + $('coursId').value + '/inscriptions', { usagerId: $('usager').value.trim() });
+connecter();
+</script>
+</body>
+</html>

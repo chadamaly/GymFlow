@@ -1,0 +1,58 @@
+# Deployment of the portail-usager frontend (Angular + Nginx)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portail-usager
+  namespace: gymflow
+  labels: { app: portail-usager }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: portail-usager }
+  template:
+    metadata:
+      labels: { app: portail-usager }
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/__OWNER__/gymflow-portail-usager:__TAG__
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { memory: 128Mi }
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portail-usager
+  namespace: gymflow
+spec:
+  selector: { app: portail-usager }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Ingress: root path "/" handled by Kong (public)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: portail-usager
+  namespace: gymflow
+spec:
+  ingressClassName: kong
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: portail-usager
+                port: { number: 8080 }

@@ -1,10 +1,10 @@
-package fr.upec.episen.utilisateur;
+package fr.upec.episen.bffusager;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class UtilisateurApplicationTests {
+class BffUsagerApplicationTests {
 
     @Test
     void contextLoads() {

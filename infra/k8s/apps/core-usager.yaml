@@ -1,0 +1,76 @@
+# Deployment of the core-usager service (generated from _template.yaml)
+# Deployment: which image to run, how many copies, how to check it is healthy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-usager
+  namespace: gymflow
+  labels: { app: core-usager }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: core-usager }
+  template:
+    metadata:
+      labels: { app: core-usager }
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/__OWNER__/gymflow-core-usager:__TAG__
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: gymflow-common }   # Kafka, Keycloak, ...
+          # Service-specific variables go here (no database for this orchestration service)
+          env:
+            - { name: UTILISATEUR_SERVICE_URL, value: "http://utilisateur:8080" }
+            - { name: SOUSCRIPTION_SERVICE_URL, value: "http://souscription:8080" }
+            - { name: RESERVATION_SERVICE_URL, value: "http://reservation:8080" }
+            - { name: QRCODE_SERVICE_URL, value: "http://qrcode:8080" }
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }     # reserved for scheduling (and HPA)
+            limits:   { memory: 768Mi }
+          # Spring Boot health endpoints (enabled automatically on Kubernetes)
+          startupProbe:                    # give the JVM up to 3 minutes to start
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:                   # restart the container if it hangs
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 15
+          readinessProbe:                  # send traffic only when ready
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 10
+---
+# Service: stable internal address "core-usager:8080", load-balanced across the pods
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-usager
+  namespace: gymflow
+spec:
+  selector: { app: core-usager }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Ingress: public route handled by Kong
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: core-usager
+  namespace: gymflow
+  annotations:
+    konghq.com/strip-path: "true"                # the service receives /... instead of /api/core-usager/...
+    konghq.com/plugins: rate-limit,jwt-keycloak  # JWT check enforced by Kong
+spec:
+  ingressClassName: kong
+  rules:
+    - http:
+        paths:
+          - path: /api/core-usager
+            pathType: Prefix
+            backend:
+              service:
+                name: core-usager
+                port: { number: 8080 }

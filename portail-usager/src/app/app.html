@@ -1,0 +1,16 @@
+<div class="app-shell">
+  <header class="topbar">
+    <a class="brand" routerLink="/" aria-label="GymFlow, accueil"><span class="brand-mark">G</span><span>gym<span class="brand-light">flow</span></span></a>
+    <div class="top-actions">
+      @if (auth.isAuthenticated()) {
+        <a class="nav-link" routerLink="/dashboard">Mon espace</a>
+        <button class="button button-quiet" type="button" (click)="signOut()">Se déconnecter</button>
+      } @else {
+        <button class="nav-link" type="button" (click)="connect()">Se connecter</button>
+        <button class="button button-dark" type="button" (click)="connect(true)">Créer un compte <span aria-hidden="true">?</span></button>
+      }
+    </div>
+  </header>
+  <main><router-outlet /></main>
+  <footer class="site-footer"><span>© 2025 GymFlow</span><span>Votre énergie, à votre rythme.</span></footer>
+</div>
