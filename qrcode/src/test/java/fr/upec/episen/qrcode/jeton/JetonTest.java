@@ -61,8 +61,8 @@ class JetonTest {
 
         // 128 bits in base64url without padding = 22 characters
         assertThat(jeton).hasSize(22).matches("[A-Za-z0-9_-]+");
-        // lifetime 60 s
-        assertThat(Duration.between(avant, expireLe)).isBetween(Duration.ofSeconds(59), Duration.ofSeconds(61));
+        // lifetime 2 min
+        assertThat(Duration.between(avant, expireLe)).isBetween(Duration.ofSeconds(119), Duration.ofSeconds(121));
         // a real PNG image
         assertThat(Base64.getDecoder().decode(png)).startsWith(SIGNATURE_PNG);
 

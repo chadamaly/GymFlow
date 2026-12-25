@@ -16,6 +16,11 @@ Examples (school network, self-signed certificate -> -k):
   python scanner.py -k scenario --token <JWT> --salle salle-1     # full demo, end to end
   python scanner.py -k charge --requetes 600 --paralleles 20      # load for the HPA demo
 Locally (services started with ./mvnw spring-boot:run): add --local.
+
+Scanner authentication (when qrcode runs with gymflow.borne.authentification=true): the scanner
+is a Keycloak confidential client (client credentials grant). Give its id with --borne-client
+(or $GYMFLOW_BORNE_CLIENT) and its secret in $GYMFLOW_BORNE_SECRET (never on the command line):
+  export GYMFLOW_BORNE_SECRET=...   ;  python scanner.py --local --borne-client borne borne --salle salle-1
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -55,6 +61,39 @@ class ErreurHttp(Exception):
         self.statut = statut
 
 
+class ErreurAuthBorne(ErreurHttp):
+    """Keycloak did not give a token to the scanner (wrong secret, unknown client, unreachable)."""
+
+
+class AuthBorne:
+    """JWT of the scanner itself (Keycloak client credentials grant), cached until shortly before expiry."""
+    MARGE_S = 30
+
+    def __init__(self, url_realm: str, client_id: str, secret: str, contexte_ssl: ssl.SSLContext | None = None):
+        self.url_jeton = f"{url_realm.rstrip('/')}/protocol/openid-connect/token"
+        self.client_id, self.secret, self.contexte_ssl = client_id, secret, contexte_ssl
+        self._jeton: str | None = None
+        self._expire_a = 0.0
+
+    def jeton(self) -> str:
+        if self._jeton is None or time.monotonic() >= self._expire_a:
+            donnees = urllib.parse.urlencode({"grant_type": "client_credentials",
+                                              "client_id": self.client_id,
+                                              "client_secret": self.secret}).encode()
+            requete = urllib.request.Request(self.url_jeton, data=donnees, method="POST")
+            try:
+                with urllib.request.urlopen(requete, timeout=DELAI_HTTP_S, context=self.contexte_ssl) as r:
+                    reponse = json.loads(r.read().decode())
+            except urllib.error.HTTPError as e:
+                raise ErreurAuthBorne(e.code, f"Keycloak refuse la borne '{self.client_id}' (HTTP {e.code}) : "
+                                         f"{e.read().decode(errors='replace')[:200]}")
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                raise ErreurAuthBorne(None, f"Keycloak injoignable ({self.url_jeton}) : {getattr(e, 'reason', e)}")
+            self._jeton = reponse["access_token"]
+            self._expire_a = time.monotonic() + max(0, int(reponse.get("expires_in", 60)) - self.MARGE_S)
+        return self._jeton
+
+
 @dataclass
 class Services:
     """Base URL of each service (behind Kong: <gateway>/api/<service>)."""
@@ -62,6 +101,7 @@ class Services:
     souscription: str
     reservation: str
     contexte_ssl: ssl.SSLContext | None = None
+    auth_borne: AuthBorne | None = None   # None: scans sent without a token
 
     @staticmethod
     def depuis_passerelle(url: str, insecure: bool) -> "Services":
@@ -94,7 +134,9 @@ class Services:
     # -- use case 1 calls --
 
     def verifier(self, jeton: str, salle_id: str) -> dict:
-        return self.appel("POST", f"{self.qrcode}/acces/verifier", {"jeton": jeton, "salleId": salle_id})
+        jwt_borne = self.auth_borne.jeton() if self.auth_borne else None
+        return self.appel("POST", f"{self.qrcode}/acces/verifier", {"jeton": jeton, "salleId": salle_id},
+                          jwt=jwt_borne)
 
     def generer_qr(self, jwt: str) -> dict:
         return self.appel("GET", f"{self.qrcode}/acces/qr", jwt=jwt)
@@ -160,12 +202,42 @@ def afficher_decision(resultat: dict, sortie=sys.stdout) -> int:
     return CODE_REFUSE
 
 
+# HTTP errors of a scan, explained for the person in front of the scanner (title, what to do).
+# 401/403 come from Kong or qrcode before any QR check: the scanner itself is rejected.
+ERREURS_BORNE = {
+    401: ("BORNE NON AUTHENTIFIEE",
+          "la borne n'a pas de jeton Keycloak valide : lancer avec --borne-client <client> "
+          "et le secret dans GYMFLOW_BORNE_SECRET"),
+    403: ("BORNE NON AUTORISEE",
+          "le compte utilisé n'a pas le rôle 'borne' (jeton d'usager ou client mal configuré)"),
+    429: ("TROP DE REQUETES",
+          "limite de débit de la passerelle atteinte : réessayer dans une minute"),
+}
+
+
+def afficher_erreur(e: ErreurHttp, sortie=sys.stdout) -> int:
+    if isinstance(e, ErreurAuthBorne):
+        titre, conseil = "BORNE NON AUTHENTIFIEE", f"{e} (vérifier le client et GYMFLOW_BORNE_SECRET)"
+    elif e.statut is None:
+        titre, conseil = "SERVICE INJOIGNABLE", str(e)
+    elif e.statut in ERREURS_BORNE:
+        titre, conseil = ERREURS_BORNE[e.statut]
+    elif e.statut >= 500:
+        titre, conseil = "PANNE DU CONTROLE D'ACCES", f"HTTP {e.statut} : prévenir l'accueil"
+    else:
+        titre, conseil = f"ERREUR HTTP {e.statut}", str(e)
+    print("!" * 44, file=sortie)
+    print(f"   {titre}  -  porte fermée", file=sortie)
+    print(f"   {conseil}", file=sortie)
+    print("!" * 44, file=sortie)
+    return CODE_ERREUR
+
+
 def scanner_une_fois(services: Services, jeton: str, salle: str, sortie=sys.stdout) -> int:
     try:
         return afficher_decision(services.verifier(jeton, salle), sortie)
     except ErreurHttp as e:
-        print(f"ERREUR : {e}", file=sortie)
-        return CODE_ERREUR
+        return afficher_erreur(e, sortie)
 
 
 # ------------------------------------------------------------- commands --------
@@ -186,6 +258,8 @@ def cmd_image(services: Services, args) -> int:
 
 def cmd_borne(services: Services, args) -> int:
     print(f"Borne d'entrée - salle {args.salle} - {services.qrcode}")
+    if services.auth_borne:
+        print(f"Authentifiée auprès de Keycloak en tant que client '{services.auth_borne.client_id}'")
     print("Collez un jeton ou le chemin d'une image PNG de QR-code ; 'q' pour quitter.")
     while True:
         try:
@@ -298,6 +372,12 @@ def construire_parseur() -> argparse.ArgumentParser:
                    help="accepter le certificat auto-signé de HAProxy")
     p.add_argument("--local", action="store_true",
                    help="services lancés en local (qrcode 8080, souscription 8081, reservation 8082)")
+    p.add_argument("--borne-client", default=os.environ.get("GYMFLOW_BORNE_CLIENT"),
+                   help="client Keycloak de la borne (secret dans $GYMFLOW_BORNE_SECRET) ; "
+                        "sans cette option, les scans partent sans jeton")
+    p.add_argument("--keycloak", default=None,
+                   help="URL du realm, défaut <url>/auth/realms/gymflow "
+                        "(en --local : http://localhost:8180/auth/realms/gymflow)")
     sous = p.add_subparsers(dest="commande", required=True)
 
     s = sous.add_parser("borne", help="borne interactive")
@@ -339,6 +419,14 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     args = construire_parseur().parse_args(argv)
     services = Services.locaux() if args.local else Services.depuis_passerelle(args.url, args.insecure)
+    if args.borne_client:
+        secret = os.environ.get("GYMFLOW_BORNE_SECRET")
+        if not secret:
+            print("ERREUR : --borne-client donné mais la variable GYMFLOW_BORNE_SECRET est vide")
+            return CODE_ERREUR
+        realm = args.keycloak or ("http://localhost:8180/auth/realms/gymflow" if args.local
+                                  else f"{args.url.rstrip('/')}/auth/realms/gymflow")
+        services.auth_borne = AuthBorne(realm, args.borne_client, secret, services.contexte_ssl)
     return args.fonction(services, args)
 
 
